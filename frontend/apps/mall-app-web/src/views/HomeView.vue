@@ -486,11 +486,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Swipe as VanSwipe, SwipeItem as VanSwipeItem, showToast } from 'vant'
 import type { SwipeInstance } from 'vant'
-import { homeApi } from '@mall/api-sdk/app'
 import type { HomeContent } from '@mall/api-sdk/app/home'
 import { useUserStore } from '@/stores/user'
 import { cancelWarmup, warmupImages } from '@/utils/imageWarmup'
 
+const props = defineProps<{ contentRequest: Promise<HomeContent | null> }>()
 const router = useRouter()
 const userStore = useUserStore()
 const content = ref<Partial<HomeContent>>({})
@@ -507,6 +507,7 @@ const hotRenderCount = ref(12)
 const INITIAL_RENDER_COUNT = 12
 const RENDER_STEP = 12
 let sectionObserver: IntersectionObserver | null = null
+let active = true
 const HOME_WARMUP_SCOPE = 'home-view'
 
 interface HomeSlide {
@@ -832,9 +833,13 @@ function bindSectionObserver() {
 }
 
 async function loadHomeContent() {
+  const payload = await props.contentRequest
+  if (!active) return
   try {
-    const { data } = await homeApi.content()
-    const payload = (data?.data ?? {}) as Partial<HomeContent>
+    if (!payload) {
+      showToast('首页商品加载失败，请刷新重试')
+      return
+    }
     content.value = payload
     syncHotFillProducts(payload)
     updateRenderWindows(payload)
@@ -851,17 +856,17 @@ async function loadHomeContent() {
   } finally {
     deferredSectionsReady.value = true
     await nextTick()
-    bindSectionObserver()
+    if (active) bindSectionObserver()
   }
 }
 
 onMounted(() => {
-  // 用户信息与首页数据互不依赖，避免串行等待放大首屏耗时。
   void userStore.fetchUser()
   void loadHomeContent()
 })
 
 onBeforeUnmount(() => {
+  active = false
   sectionObserver?.disconnect()
   sectionObserver = null
   cancelWarmup(HOME_WARMUP_SCOPE)

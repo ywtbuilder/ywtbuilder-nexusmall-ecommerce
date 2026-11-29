@@ -21,7 +21,7 @@ doc_type: runbook
 | **`restart-fe.ps1`** ⭐ | **重启前端开发服务器（最常用）** | `.\restart-fe.ps1` |
 | **`start-fe-prod.ps1`** ⭐ | **构建并启动前端生产模式静态服务** | `.\start-fe-prod.ps1` |
 | `stop-fe-prod.ps1` | 停止前端生产模式静态服务 | `.\stop-fe-prod.ps1` |
-| **`restart.ps1`** ⭐ | **一键重启全部（默认 `-Prod` 生产前端，TTI<3s）** | `.\restart.ps1 -Prod` |
+| **`restart.ps1`** ⭐ | **一键重启后端和前端，`-Prod` 选择生产前端** | `.\restart.ps1 -Prod` |
 | `status.ps1` | 服务状态仪表盘（Docker/进程/内存/健康） | `.\status.ps1` |
 | `logs.ps1` | 日志查看器（颜色高亮 + tail -f 实时追踪） | `.\logs.ps1 -Service app -Follow` |
 | `build-be.ps1` | 单独构建后端（不重启） | `.\build-be.ps1` |
@@ -61,22 +61,23 @@ doc_type: runbook
 | 编号 | 说明 | 等价命令 |
 |------|------|---------|
 | **1** | ★ 全栈重启（生产前端） | `restart.ps1 -Prod` |
-| **4** | 仅启动生产前端 | `start-fe-prod.ps1` |
+| **4** | 构建并启动买家端和管理端的生产前端 | `start-fe-prod.ps1` |
 | **5** | 重启全栈（生产前端，自动构建） | `restart.ps1 -Prod` |
 | **6** | 重启全栈（生产前端，跳过构建） | `restart.ps1 -Prod -SkipBuild` |
 | **9** | 仅重启生产前端（跳过构建） | `start-fe-prod.ps1 -SkipBuild` |
 | 36 | 启动前端（dev/HMR 开发模式） | `restart-fe.ps1` |
 | 37 | 重启全栈（dev 前端） | `restart.ps1` |
+| 38 | 停止生产前端 | `stop-fe-prod.ps1` |
 | 39 | 首次完整初始化（含基础设施） | `start-v3.ps1 -Frontend` |
 
-### 最常用的 3 条命令（生产模式默认，TTI<3s）
+### 常用的 3 条命令
 
 ```powershell
 # 修改了后端代码 → 重启后端（自动检测是否需要 Maven 构建）
 .\restart-be.ps1
 
-# 修改了前端代码 → 重新构建并启动生产前端（TTI<3s，已编译最快）
-.\start-fe-prod.ps1 -SkipBuild     # -SkipBuild 跳过构建步骤，仅重启静态服务
+# 修改了前端代码，重新构建并启动生产前端
+.\start-fe-prod.ps1
 
 # 前后端都改了 → 一键重启全部（生产前端）
 .\restart.ps1 -Prod
@@ -84,7 +85,7 @@ doc_type: runbook
 
 > **开发者注意**：需要 HMR 热更新（Vite dev）时，改用以下几个命令：
 ```powershell
-.\restart-fe.ps1          # dev 模式前端（HMR，但 TTI 30s+）
+.\restart-fe.ps1          # dev 模式前端（HMR）
 .\restart.ps1              # dev 前端 + 后端重启
 .\start-v3.ps1 -Frontend  # 首次完整初始化（含基础设施，dev 前端）
 ```
@@ -165,8 +166,8 @@ doc_type: runbook
 
 ```powershell
 .\start-fe-prod.ps1
-.\start-fe-prod.ps1 -App app
-.\start-fe-prod.ps1 -SkipBuild
+.\start-fe-prod.ps1 -App app       # 只构建和启动买家端，浏览商品需要买家 API 已就绪
+.\start-fe-prod.ps1 -SkipBuild     # 已有最新 dist 时复用构建
 .\stop-fe-prod.ps1
 ```
 
@@ -174,7 +175,7 @@ doc_type: runbook
 
 ### `restart.ps1` — 一键重启全部
 
-> 默认使用生产前端模式（`-Prod`），TTI<3s；不传 `-Prod` 则使用 dev 前端（HMR，TTI 30s+）。
+> 菜单 1 和 5 会传入 `-Prod` 来启动生产前端。直接运行 `.\restart.ps1` 会使用支持 HMR 的开发前端。
 
 ```powershell
 .\restart.ps1 -Prod                   # 生产前端重启（★ 日常推荐）

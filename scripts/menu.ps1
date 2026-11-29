@@ -37,11 +37,11 @@ function Show-Menu {
     Write-Host "========================================" -ForegroundColor Cyan
     Write-Host ("  {0}" -f $statusLine) -ForegroundColor DarkGray
     Write-Host ""
-      Write-Host "  --- 启动 / 停止 [生产模式，TTI<3s] ---" -ForegroundColor Yellow
+      Write-Host "  --- 启动 / 停止 [生产模式] ---" -ForegroundColor Yellow
       Write-Host "   1  全栈重启（生产前端）[★ 日常推荐]" -ForegroundColor Green
       Write-Host "   2  停止所有服务" -ForegroundColor White
       Write-Host "   3  仅重启后端" -ForegroundColor White
-      Write-Host "   4  仅启动生产前端" -ForegroundColor White
+      Write-Host "   4  仅启动生产前端（买家端和管理端）" -ForegroundColor White
       Write-Host ""
       Write-Host "  --- 重启 [生产模式] ---" -ForegroundColor Yellow
       Write-Host "   5  重启全栈（生产前端，自动构建）" -ForegroundColor White

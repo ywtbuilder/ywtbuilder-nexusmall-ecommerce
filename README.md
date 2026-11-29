@@ -260,7 +260,7 @@ flowchart TD
 
 ## 4. 快速开始（新同学推荐流程）
 
-> **前端默认使用生产静态服务（TTI<3s）**。dev 模式（HMR）仅在需要实时热更新时使用。
+> 日常浏览用菜单 1 或 5 启动全栈，前端使用生产构建。后端已就绪时，可以单独启动买家端。
 
 ### 4.1 首次启动（推荐）
 
@@ -272,7 +272,8 @@ flowchart TD
 .\scripts\start-v3.ps1
 .\scripts\init-db.ps1 -SeedProfile minimal
 
-# 3) 启动后端 + 生产前端（TTI<3s，日常使用此命令）
+# 3) 安装前端依赖，然后启动后端和生产前端
+pnpm --dir frontend install --frozen-lockfile
 .\scripts\restart.ps1 -Prod
 ```
 
@@ -298,10 +299,11 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1 -See
 | 场景 | 命令 |
 |------|------|
 | **改了后端代码** | `.\scripts\restart-be.ps1` |
-| **改了前端代码** | `.\scripts\start-fe-prod.ps1 -SkipBuild` |
+| **改了前端代码，重新构建** | `.\scripts\start-fe-prod.ps1` |
 | **前后端都改了** | `.\scripts\restart.ps1 -Prod` |
 | **需要前端 HMR** | `.\scripts\restart-fe.ps1` |
-| **仅启动生产前端** | `.\scripts\start-fe-prod.ps1` |
+| **只浏览商城，买家 API 已就绪** | `.\scripts\start-fe-prod.ps1 -App app` |
+| **重启两个生产前端，复用已有构建** | `.\scripts\start-fe-prod.ps1 -SkipBuild` |
 | **查看服务状态** | `.\scripts\status.ps1` |
 
 ### 4.3 常用停止命令
@@ -547,8 +549,8 @@ GitHub 展示仓库默认仅保留最小可运行 seed（`V100` + `V101`）。`V
 | `scripts/stop-v3.ps1` | 停止进程与容器，支持强制端口清理 |
 | `scripts/restart.ps1` | **一键重启全栈，`-Prod` 使用生产前端（★ 日常推荐）** |
 | `scripts/restart-be.ps1` | 重启后端服务，自动检测代码变化决定是否构建 |
-| `scripts/restart-fe.ps1` | 重启前端 dev 服务器（HMR，TTI 30s+，仅开发用） |
-| `scripts/start-fe-prod.ps1` | 构建并启动生产前端静态服务（TTI<3s，同源代理） |
+| `scripts/restart-fe.ps1` | 重启前端开发服务器，支持 HMR |
+| `scripts/start-fe-prod.ps1` | 构建并启动生产前端静态服务，提供同源 API 代理 |
 | `scripts/stop-fe-prod.ps1` | 停止生产前端静态服务 |
 | `scripts/build-be.ps1` | 单独构建后端（不重启），支持 `-Clean`、`-Test`、`-Module` |
 | `scripts/init-db.ps1` | 导入 migration/seed，支持重置 |

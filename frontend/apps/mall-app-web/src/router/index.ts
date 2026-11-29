@@ -1,10 +1,26 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { homeApi, type HomeContent } from '@mall/api-sdk/app/home'
 import { markRouteEnd, markRouteStart, rotateTraceId } from '@/utils/rum'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    homeContent?: Promise<HomeContent | null>
+  }
+}
+
+function fetchHomeContent() {
+  return homeApi.content().then(({ data }) => data.data).catch(() => null)
+}
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'Home', component: () => import('@/views/HomeView.vue') },
+    {
+      path: '/',
+      name: 'Home',
+      component: () => import('@/views/HomeView.vue'),
+      props: to => ({ contentRequest: to.meta.homeContent }),
+    },
     { path: '/login', name: 'Login', component: () => import('@/views/LoginView.vue') },
     { path: '/category', name: 'Category', component: () => import('@/views/CategoryView.vue') },
     { path: '/product/:id', name: 'ProductDetail', component: () => import('@/views/ProductDetailView.vue') },
@@ -27,9 +43,14 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to, _from, next) => {
+router.beforeEach((to, from, next) => {
   rotateTraceId()
   markRouteStart(to.fullPath)
+
+  if (to.name === 'Home') {
+    // 只改查询参数或锚点时，页面会复用同一份商品数据。
+    to.meta.homeContent = from.meta.homeContent ?? fetchHomeContent()
+  }
 
   if (to.meta.auth && !localStorage.getItem('token')) {
     next('/login')

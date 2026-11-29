@@ -1,6 +1,6 @@
 ---
 owner: frontend
-updated: 2026-02-28
+updated: 2026-11-29
 scope: mall-v3
 audience: dev,ops
 doc_type: analysis
@@ -11,11 +11,11 @@ doc_type: analysis
 
 ## 1. 问题摘要
 
-**现象**：开发者从 `menu.ps1` 重启全栈 → 访问 `http://localhost:8091/`，首页 API `/home/content` 延迟 **30–35 秒**才发起请求，用户体感"卡死"。
+2026-02-28 的开发模式记录里，访问 `http://localhost:8091/` 后，浏览器等了 **32–36 秒**才发起首页商品请求 `/home/content`。
 
-**根因**：`menu.ps1` 的所有前端启动选项均指向 Vite dev server（`pnpm dev:app`），而非生产构建。Vite 开发服务器的 JIT 编译与 HMR 处理导致主线程严重阻塞，Vue 组件的 `onMounted` 生命周期延迟 30+ 秒才触发。
+当时首页在 Vue 组件挂载后才发起请求。开发模式测的是冷缓存，生产模式浏览器测的是热缓存。两组数据能定位请求发起前的等待，但无法单独量出开发模式或缓存各自造成的耗时。
 
-**解决**：已添加生产前端启动路径（`menu.ps1` 选项 36/37/38），生产模式下 FCP 3.0–4.9s，API <100ms，**TTI ≤ 5s 目标达成**。
+下文耗时均来自当时的版本。当前买家端在进入首页时开始请求商品，与页面组件加载并行。当前生产前端的入口见第 3 节，本次调整未做浏览器复测。
 
 ---
 
@@ -29,7 +29,7 @@ doc_type: analysis
 | 运行时 | Vite 7.3.1 dev server (ES Module Transform) | Node.js 静态文件服务器 (预构建产物) |
 | HMR | ✅ 启用 (`/@vite/client` + WebSocket) | ❌ 无 |
 | 模块格式 | 原始 ES Modules (按需编译，无打包) | 预打包 chunks (tree-shaken + minified) |
-| 菜单入口 | 选项 5/7 (pnpm dev:app) | 选项 36/37/38 (新增) |
+| 当前菜单入口 | 36 启动开发前端，37 重启开发全栈 | 4 启动两个生产前端，1 或 5 重启生产全栈 |
 
 **证据**：Dev HTML 包含 `<script type="module" src="/@vite/client">` 和 `<script type="module" src="/src/main.ts">`；Prod HTML 只包含 `<script src="/assets/index-BmTGcA76.js">`。
 
@@ -76,7 +76,7 @@ doc_type: analysis
 | Warm-3 | 4,852 | 4,872 | 4,918 | **4.9s** |
 | Warm-4 | 4,740 | 4,751 | 4,816 | **4.8s** |
 
-**关键发现**：API 本身网络耗时两环境几乎相同（~50-80ms），差异完全来自 **Vue 组件 `onMounted` 被触发的时机** — Dev 模式延迟 30+ 秒，Prod 模式 3-5 秒。
+两组记录里，首页接口发出后都在百毫秒内返回。主要差距发生在浏览器发请求之前。
 
 ### 2.4 维度四：浏览器与缓存行为
 
@@ -94,14 +94,12 @@ doc_type: analysis
 
 | 指标 | Dev 模式 | Prod 模式 |
 |------|---------|-----------|
-| TypeScript 编译 | 浏览器端实时（Vite ESBuild transform） | ❌ 构建时预编译 |
+| TypeScript 编译 | Vite 开发服务器按需转换模块 | 构建时预编译 |
 | Vue SFC 编译 | 服务端 + 浏览器评估 | ❌ 构建时预编译 |
 | HMR WebSocket | 持续占用 | ❌ 无 |
 | 模块依赖解析 | 运行时按需发现 + 网络瀑布 | 构建时事先打包 |
 | Dev Warnings | Vue/Vite 开发警告开销 | ❌ 生产模式剥离 |
-| **主线程阻塞** | **导致 onMounted 延迟 30s+** | **onMounted ~3-5s 正常触发** |
-
-**根因链路**：Vite JIT 编译 → 主线程忙碌 → Vue Scheduler 被饥饿 → `onMounted` 排队等待 → API 调用延迟 → 用户看到空白 30+ 秒。
+| 旧版挂载后发起首页请求的时间 | 约 32–36 秒 | 约 3–5 秒 |
 
 ---
 
@@ -111,39 +109,34 @@ doc_type: analysis
 
 | # | 变更项 | 文件 | 状态 |
 |---|--------|------|------|
-| 1 | gzip 压缩 | `tools/scripts/serve-static-proxy.mjs` | ✅ 已上线 |
+| 1 | 生产静态资源 gzip 压缩 | `scripts/serve-static-proxy.mjs` | 已包含在启动脚本目录 |
 | 2 | `-Prod` 开关 | `scripts/restart.ps1` | ✅ 已上线 |
-| 3 | 生产模式菜单 36/37/38 | `scripts/menu.ps1` | ✅ 已上线 |
+| 3 | 生产模式菜单入口 | `scripts/menu.ps1` | 1、4、5 支持生产模式 |
 | 4 | `$pid` 变量冲突修复 | `scripts/stop-fe-prod.ps1` | ✅ 已上线 |
 | 5 | HomeView 单阶段加载 | `frontend/.../HomeView.vue` | ✅ 已上线（上轮） |
 | 6 | API 产品数降至 12 | `HomeController.java` | ✅ 已上线（上轮） |
 
-### 3.2 推荐的用户路径变更
+### 3.2 当前菜单入口
 
-**变更前**（menu.ps1）：
 ```
-选项 5 "全栈重启"  → restart.ps1 → restart-fe.ps1 → pnpm dev:app (Vite Dev)
-选项 7 "前端重启"  → restart-fe.ps1 → pnpm dev:app (Vite Dev)
-```
-
-**变更后**（推荐路径）：
-```
-选项 36 "全栈重启（生产前端）" → restart.ps1 -Prod → start-fe-prod.ps1 (Node.js 静态)
-选项 37 "启动生产前端"         → start-fe-prod.ps1 -App app
-选项 38 "停止生产前端"         → stop-fe-prod.ps1
+1 或 5  全栈重启（生产前端）       → restart.ps1 -Prod
+4       启动买家端和管理端生产前端 → start-fe-prod.ps1
+36      启动开发前端（HMR）        → restart-fe.ps1
+37      全栈重启（开发前端）       → restart.ps1
+38      停止生产前端               → stop-fe-prod.ps1
 ```
 
-### 3.3 执行命令
+### 3.3 从仓库根目录执行
 
 ```powershell
 # 推荐：全栈重启（生产前端）
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\project_mall_v3\scripts\restart.ps1 -Prod
+.\scripts\restart.ps1 -Prod
 
-# 单独启动生产前端
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\project_mall_v3\scripts\start-fe-prod.ps1 -App app
+# 买家 API 已就绪，只构建并启动买家前端
+.\scripts\start-fe-prod.ps1 -App app
 
 # 仅需 HMR 开发时才用
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\project_mall_v3\scripts\restart-fe.ps1 -App app
+.\scripts\restart-fe.ps1 -App app
 ```
 
 ---
@@ -201,7 +194,7 @@ API /home/content 94ms      35,612 B    -
 | Dev 模式 (Vite) | 30–36 秒 | >50 秒 | ❌ 严重卡顿 |
 | **Prod 模式 (推荐)** | **3–5 秒** | **≤5 秒** | **✅ 流畅** |
 
-**迁移建议**：日常访问/演示/验收统一使用 `menu.ps1 → 选项 36`（生产前端）。仅在需要 HMR 热更新进行前端开发时使用 Dev 模式（选项 5/7）。
+日常访问可以用菜单 1 或 5 重启全栈。买家 API 已就绪时，使用第 3.3 节的 `-App app` 命令即可单独启动买家前端。
 
 ---
 
@@ -209,10 +202,10 @@ API /home/content 94ms      35,612 B    -
 
 | 文件 | 作用 |
 |------|------|
-| `tools/scripts/serve-static-proxy.mjs` | 生产静态服务器（含 gzip） |
+| `scripts/serve-static-proxy.mjs` | 生产静态服务器（含 gzip） |
 | `scripts/start-fe-prod.ps1` | 生产前端启动脚本 |
 | `scripts/stop-fe-prod.ps1` | 生产前端停止脚本 |
 | `scripts/restart.ps1` | 全栈重启（新增 `-Prod` 开关） |
-| `scripts/menu.ps1` | 交互菜单（新增 36/37/38） |
+| `scripts/menu.ps1` | 生产和开发模式的交互菜单 |
 | `frontend/.../views/HomeView.vue` | 首页组件（已优化为单阶段加载） |
 | `backend/.../controller/HomeController.java` | 首页 API（产品限制 12 个） |
