@@ -86,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { payOrder } from '@/utils/orderPayment'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
@@ -169,8 +170,7 @@ function switchTab(val: number) {
 }
 
 async function handlePay(order: OrderDetail) {
-  await portalOrderApi.paySuccess(order.id, 1)
-  showToast('支付成功')
+  try { await payOrder(order.id) } catch (error) { showToast((error as Error).message); return }
   switchTab(activeTab.value)
 }
 

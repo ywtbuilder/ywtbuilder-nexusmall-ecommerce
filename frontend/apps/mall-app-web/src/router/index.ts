@@ -22,6 +22,8 @@ const router = createRouter({
       props: to => ({ contentRequest: to.meta.homeContent }),
     },
     { path: '/login', name: 'Login', component: () => import('@/views/LoginView.vue') },
+    { path: '/flash', name: 'Flash', component: () => import('@/views/FlashSaleView.vue') },
+    { path: '/brands/:id?', name: 'Brands', component: () => import('@/views/BrandsView.vue') },
     { path: '/category', name: 'Category', component: () => import('@/views/CategoryView.vue') },
     { path: '/product/:id', name: 'ProductDetail', component: () => import('@/views/ProductDetailView.vue') },
     // JD 离线镜像详情页（支持 /jd-item 或 /jd-item/:sku）

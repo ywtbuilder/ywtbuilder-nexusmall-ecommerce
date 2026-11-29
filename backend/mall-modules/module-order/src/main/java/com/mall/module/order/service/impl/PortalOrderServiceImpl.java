@@ -12,14 +12,15 @@ import com.mall.module.order.mapper.OmsOrderItemMapper;
 import com.mall.module.order.mapper.OmsOrderMapper;
 import com.mall.module.order.mapper.OmsOrderOperateHistoryMapper;
 import com.mall.module.order.mapper.OmsOrderSettingMapper;
+import com.mall.module.order.service.CheckoutService;
 import com.mall.module.order.service.PortalOrderService;
+
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,15 +28,19 @@ import java.util.stream.Collectors;
 @Service
 public class PortalOrderServiceImpl implements PortalOrderService {
 
+    private final CheckoutService checkout;
     private final OmsOrderMapper orderMapper;
     private final OmsOrderItemMapper orderItemMapper;
     private final OmsOrderOperateHistoryMapper operateHistoryMapper;
     private final OmsOrderSettingMapper orderSettingMapper;
 
-    public PortalOrderServiceImpl(OmsOrderMapper orderMapper,
-                                  OmsOrderItemMapper orderItemMapper,
-                                  OmsOrderOperateHistoryMapper operateHistoryMapper,
-                                  OmsOrderSettingMapper orderSettingMapper) {
+    public PortalOrderServiceImpl(
+            OmsOrderMapper orderMapper,
+            OmsOrderItemMapper orderItemMapper,
+            OmsOrderOperateHistoryMapper operateHistoryMapper,
+            OmsOrderSettingMapper orderSettingMapper,
+            CheckoutService checkout) {
+        this.checkout = checkout;
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.operateHistoryMapper = operateHistoryMapper;
@@ -43,56 +48,25 @@ public class PortalOrderServiceImpl implements PortalOrderService {
     }
 
     @Override
-    public Map<String, Object> generateConfirmOrder(List<Long> cartIds) {
-        // 返回确认单信息（购物车商品、收货地址列表、可用优惠券等）
-        // 实际业务需要跨模块调用 cart/member 服务，这里返回空Map作为骨架
-        Map<String, Object> result = new HashMap<>();
-        result.put("cartIds", cartIds);
-        return result;
-    }
-
-    @Override
-    @Transactional
-    public OmsOrder generateOrder(Map<String, Object> orderParam, Long memberId) {
-        OmsOrder order = new OmsOrder();
-        order.setCreateTime(LocalDateTime.now());
-        order.setStatus(0); // 待付款
-        order.setDeleteStatus(0);
-        order.setConfirmStatus(0);
-        order.setOrderSn(generateOrderSn());
-        // 使用服务端校验的 memberId，忽略前端传入的 memberId
-        order.setMemberId(memberId);
-        if (orderParam.containsKey("receiverName")) {
-            order.setReceiverName((String) orderParam.get("receiverName"));
-        }
-        if (orderParam.containsKey("receiverPhone")) {
-            order.setReceiverPhone((String) orderParam.get("receiverPhone"));
-        }
-        if (orderParam.containsKey("receiverDetailAddress")) {
-            order.setReceiverDetailAddress((String) orderParam.get("receiverDetailAddress"));
-        }
-        if (orderParam.containsKey("note")) {
-            order.setNote((String) orderParam.get("note"));
-        }
-        if (orderParam.containsKey("payType") && orderParam.get("payType") instanceof Number payType) {
-            order.setPayType(payType.intValue());
-        }
-        orderMapper.insert(order);
-        return order;
+    public OmsOrder lockOrder(Long orderId) {
+        return orderMapper.selectOne(
+                new LambdaQueryWrapper<OmsOrder>().eq(OmsOrder::getId, orderId).last("FOR UPDATE"));
     }
 
     @Override
     @Transactional
     public int paySuccess(Long orderId, Integer payType) {
-        OmsOrder order = new OmsOrder();
-        order.setId(orderId);
-        order.setStatus(1); // 待发货
-        order.setPayType(payType);
-        order.setPaymentTime(LocalDateTime.now());
-        int count = orderMapper.updateById(order);
-        // 记录操作历史
+        var order = lockOrder(orderId);
+        if (order == null || order.getStatus() != 0) return 0;
+        checkout.finish(order, true);
+        var change = new OmsOrder();
+        change.setId(orderId);
+        change.setStatus(1);
+        change.setPaymentTime(LocalDateTime.now());
+        change.setPayType(payType);
+        orderMapper.updateById(change);
         insertOperateHistory(orderId, 1, "支付成功", "系统");
-        return count;
+        return 1;
     }
 
     @Override
@@ -100,55 +74,49 @@ public class PortalOrderServiceImpl implements PortalOrderService {
     public int cancelTimeOutOrder() {
         // 获取订单超时设置
         OmsOrderSetting setting = orderSettingMapper.selectById(1L);
-        int overtime = setting != null ? setting.getNormalOrderOvertime() : 60;
+        int overtime =
+                setting != null && setting.getNormalOrderOvertime() != null
+                        ? setting.getNormalOrderOvertime()
+                        : 60;
 
         // 查询超时未支付订单
         LocalDateTime deadline = LocalDateTime.now().minusMinutes(overtime);
-        List<OmsOrder> timeoutOrders = orderMapper.selectList(
-                new LambdaQueryWrapper<OmsOrder>()
-                        .eq(OmsOrder::getStatus, 0) // 待付款
-                        .le(OmsOrder::getCreateTime, deadline));
+        List<OmsOrder> timeoutOrders =
+                orderMapper.selectList(
+                        new LambdaQueryWrapper<OmsOrder>()
+                                .eq(OmsOrder::getStatus, 0) // 待付款
+                                .isNull(OmsOrder::getPaymentId)
+                                .le(OmsOrder::getCreateTime, deadline)
+                                .orderByAsc(OmsOrder::getId)
+                                .last("LIMIT 100"));
         if (timeoutOrders.isEmpty()) return 0;
 
-        // 批量取消
         int count = 0;
-        for (OmsOrder order : timeoutOrders) {
-            order.setStatus(4); // 已关闭
-            orderMapper.updateById(order);
-            insertOperateHistory(order.getId(), 4, "超时自动取消", "系统");
-            count++;
-        }
+        for (var order : timeoutOrders) count += cancelOrder(order.getId());
         return count;
     }
 
     @Override
     @Transactional
     public int cancelOrder(Long orderId) {
-        // 系统级取消（超时/管理员），无所有权校验
-        OmsOrder order = orderMapper.selectById(orderId);
-        if (order == null || order.getStatus() != 0) {
-            return 0;
-        }
-        order.setStatus(4);
-        orderMapper.updateById(order);
-        insertOperateHistory(orderId, 4, "系统取消订单", "系统");
-        return 1;
+        return cancelOrder(orderId, null);
     }
 
     @Override
     @Transactional
     public int cancelOrder(Long orderId, Long memberId) {
-        // 用户级取消，校验订单归属
-        OmsOrder order = orderMapper.selectById(orderId);
-        if (order == null || !order.getMemberId().equals(memberId)) {
-            return 0; // 订单不存在或不属于当前用户
-        }
-        if (order.getStatus() != 0) {
-            return 0; // 只有待付款订单可以取消
-        }
-        order.setStatus(4);
-        orderMapper.updateById(order);
-        insertOperateHistory(orderId, 4, "用户取消订单", "用户");
+        var order = lockOrder(orderId);
+        if (order == null
+                || order.getStatus() != 0
+                || memberId != null && !memberId.equals(order.getMemberId())) return 0;
+        // 已交给支付渠道的订单，由支付对账确认关闭后再释放预留。
+        if (order.getPaymentId() != null && !order.getPaymentId().isBlank()) return 0;
+        checkout.finish(order, false);
+        var change = new OmsOrder();
+        change.setId(orderId);
+        change.setStatus(4);
+        orderMapper.updateById(change);
+        insertOperateHistory(orderId, 4, "取消订单", memberId == null ? "系统" : "用户");
         return 1;
     }
 
@@ -203,7 +171,7 @@ public class PortalOrderServiceImpl implements PortalOrderService {
     @Override
     @Transactional
     public int confirmReceiveOrder(Long orderId, Long memberId) {
-        OmsOrder order = orderMapper.selectById(orderId);
+        OmsOrder order = lockOrder(orderId);
         if (order == null || !order.getMemberId().equals(memberId)) {
             return 0; // 订单不存在或不属于当前用户
         }
@@ -225,13 +193,14 @@ public class PortalOrderServiceImpl implements PortalOrderService {
         if (order == null || !order.getMemberId().equals(memberId)) {
             return 0; // 订单不存在或不属于当前用户
         }
-        order.setDeleteStatus(1);
-        return orderMapper.updateById(order);
-    }
-
-    private String generateOrderSn() {
-        // 简单的订单号生成：时间戳+随机数
-        return System.currentTimeMillis() + String.valueOf((int) (Math.random() * 900 + 100));
+        if (order.getStatus() != 3 && order.getStatus() != 4) return 0;
+        return orderMapper.update(
+                null,
+                new LambdaUpdateWrapper<OmsOrder>()
+                        .eq(OmsOrder::getId, orderId)
+                        .eq(OmsOrder::getMemberId, memberId)
+                        .in(OmsOrder::getStatus, 3, 4)
+                        .set(OmsOrder::getDeleteStatus, 1));
     }
 
     private void insertOperateHistory(Long orderId, Integer orderStatus, String note, String operateMan) {

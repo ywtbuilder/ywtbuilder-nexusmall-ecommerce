@@ -140,6 +140,8 @@ export const memberCouponApi = {
   list: (useStatus: number) =>
     appRequest.get<ApiResult<MemberCoupon[]>>('/member/coupon/list', { params: { useStatus } }),
 
+  wallet: (useStatus: number) => appRequest.get<ApiResult<MemberCoupon[]>>('/member/coupon/wallet', { params: { useStatus } }),
+
   listCart: (type: number) =>
     appRequest.get<ApiResult<MemberCoupon[]>>(`/member/coupon/list/cart/${type}`),
 

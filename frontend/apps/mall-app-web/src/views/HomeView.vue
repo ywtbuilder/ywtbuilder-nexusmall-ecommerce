@@ -9,6 +9,7 @@
           <button class="search-btn" @click.stop="goSearch">搜索</button>
         </div>
         <div class="search-hot-terms">
+          <router-link class="hot-term" to="/brands">品牌馆</router-link>
           <span v-for="term in hotTerms" :key="term" class="hot-term" @click.stop="router.push('/search?keyword='+term)">{{ term }}</span>
         </div>
       </div>
@@ -17,6 +18,8 @@
     <div class="home-body">
       <!-- ====== 移动端：横向分类滚动条 ====== -->
       <div v-if="deferredSectionsReady" class="mobile-cat-strip">
+        <router-link class="mobile-cat-item" to="/brands">品牌馆</router-link>
+        <router-link v-if="flashProducts[0]" class="mobile-cat-item" to="/flash">限时秒杀</router-link>
         <div v-for="cat in categories" :key="cat.name" class="mobile-cat-item" @click="goCategory(cat)">
           <div class="mobile-cat-icon" v-html="cat.icon"></div>
           <span class="mobile-cat-label">{{ cat.name }}</span>
@@ -86,7 +89,7 @@
           <svg v-if="ti === 2" width="13" height="13" viewBox="0 0 24 24" fill="#e3000b" style="vertical-align:-1px;margin-right:2px"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
           {{ tab }}
         </span>
-        <span class="hft-more" @click="router.push('/search')">查看全部 ›</span>
+        <span class="hft-more" @click="router.push(hotFillTabs[hotFillActiveTab] === '秒杀' ? '/flash' : '/search')">查看全部 ›</span>
       </div>
       <div class="hot-fill-grid">
         <div
@@ -99,7 +102,7 @@
             <img :src="toThumbUrl(p.pic)" :alt="p.name" loading="lazy" decoding="async" @error="onImageError($event)" />
           </div>
           <p class="hot-fill-name">{{ p.name }}</p>
-          <p class="hot-fill-price"><em>¥</em>{{ Number(p.price).toFixed(0) }}</p>
+          <p class="hot-fill-price"><em>¥</em>{{ Number(p.price).toFixed(2) }}</p>
         </div>
       </div>
     </div>
@@ -243,7 +246,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
           <span>领优惠券</span>
         </div>
-        <div class="pb-card pb-flash" @click="router.push('/search')">
+        <div v-if="flashProducts[0]" class="pb-card pb-flash" @click="router.push('/flash')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>限时秒杀</span>
         </div>
@@ -486,7 +489,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Swipe as VanSwipe, SwipeItem as VanSwipeItem, showToast } from 'vant'
 import type { SwipeInstance } from 'vant'
-import type { HomeContent } from '@mall/api-sdk/app/home'
+import { homeApi, type HomeContent, type HomeProduct } from '@mall/api-sdk/app/home'
 import { useUserStore } from '@/stores/user'
 import { cancelWarmup, warmupImages } from '@/utils/imageWarmup'
 
@@ -495,10 +498,16 @@ const router = useRouter()
 const userStore = useUserStore()
 const content = ref<Partial<HomeContent>>({})
 const deferredSectionsReady = ref(false)
-const hotFillProducts = ref<Array<{ id: number; name: string; pic: string; price: number }>>([])
+const flashProducts = ref<HomeProduct[]>([])
 const upcomingProducts = ref<Array<{ id: number; name: string; pic: string; price: string; origPrice: string; sold: number }>>([])
-const hotFillTabs = ['秒杀', '热卖榜', '品质优选']
 const hotFillActiveTab = ref(0)
+const hotSections = computed(() => [
+  { title: '秒杀', products: flashProducts.value },
+  { title: '热卖榜', products: content.value.hotProductList ?? [] },
+  { title: '新品', products: content.value.newProductList ?? [] },
+].filter(section => section.products.length))
+const hotFillTabs = computed(() => hotSections.value.map(section => section.title))
+const hotFillProducts = computed(() => hotSections.value[hotFillActiveTab.value]?.products.slice(0, 10) ?? [])
 const activeCat = ref('')
 const newListSentinel = ref<HTMLElement | null>(null)
 const hotListSentinel = ref<HTMLElement | null>(null)
@@ -701,21 +710,6 @@ function handlePanelLogout() {
 // ── 搜索热搜词 ──
 const hotTerms = ['平板电脑', '爆款耳机', '手机', '女装', '游戏本', '运动鞋']
 
-function syncHotFillProducts(payload?: Partial<HomeContent>) {
-  const hotList = payload?.hotProductList ?? []
-  const newList = payload?.newProductList ?? []
-  const source = hotList.length ? hotList : newList
-  hotFillProducts.value = source
-    .slice(0, 10)
-    .map((item) => ({
-      id: Number(item.id),
-      name: item.name ?? '',
-      pic: item.pic ?? '',
-      price: Number(item.price ?? 0),
-    }))
-    .filter((item) => Number.isFinite(item.id) && item.id > 0)
-}
-
 function toNumber(value: unknown, fallback = 0): number {
   const n = Number(value)
   return Number.isFinite(n) ? n : fallback
@@ -841,7 +835,6 @@ async function loadHomeContent() {
       return
     }
     content.value = payload
-    syncHotFillProducts(payload)
     updateRenderWindows(payload)
     warmupLiteImages(payload)
     warmupDeferredProductImages(payload)
@@ -863,6 +856,7 @@ async function loadHomeContent() {
 onMounted(() => {
   void userStore.fetchUser()
   void loadHomeContent()
+  void homeApi.flash().then(({ data }) => { if (active) flashProducts.value = data.data ?? [] }).catch(() => {})
 })
 
 onBeforeUnmount(() => {

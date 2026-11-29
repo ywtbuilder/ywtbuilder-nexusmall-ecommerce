@@ -106,6 +106,22 @@
     </dependencies>
 
     <build>
+        <testResources>
+            <testResource><directory>src/test/resources</directory></testResource>
+            <testResource>
+                <directory>../../data/migration</directory>
+                <targetPath>mall-migrations</targetPath>
+                <includes><include>*.sql</include></includes>
+            </testResource>
+            <testResource>
+                <directory>../../data/seed</directory>
+                <targetPath>mall-seeds</targetPath>
+                <includes>
+                    <include>V100__seed_admin_and_base_data.sql</include>
+                    <include>V101__seed_sample_products.sql</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

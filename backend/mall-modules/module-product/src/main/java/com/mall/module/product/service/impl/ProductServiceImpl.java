@@ -2,21 +2,30 @@ package com.mall.module.product.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.mall.common.exception.ApiException;
 import com.mall.module.product.dto.PmsProductParam;
 import com.mall.module.product.dto.PmsProductResult;
 import com.mall.module.product.entity.*;
 import com.mall.module.product.mapper.*;
 import com.mall.module.product.service.ProductService;
+import com.mall.module.product.service.SkuStockService;
+
 import org.springframework.beans.BeanUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
-import java.lang.reflect.Method;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -29,6 +38,8 @@ public class ProductServiceImpl implements ProductService {
             "album_pics"
     );
 
+    private final SkuStockService skuService;
+    private final JdbcTemplate jdbc;
     private final PmsProductMapper productMapper;
     private final PmsMemberPriceMapper memberPriceMapper;
     private final PmsProductLadderMapper productLadderMapper;
@@ -36,12 +47,17 @@ public class ProductServiceImpl implements ProductService {
     private final PmsSkuStockMapper skuStockMapper;
     private final PmsProductAttributeValueMapper productAttributeValueMapper;
 
-    public ProductServiceImpl(PmsProductMapper productMapper,
-                              PmsMemberPriceMapper memberPriceMapper,
-                              PmsProductLadderMapper productLadderMapper,
-                              PmsProductFullReductionMapper productFullReductionMapper,
-                              PmsSkuStockMapper skuStockMapper,
-                              PmsProductAttributeValueMapper productAttributeValueMapper) {
+    public ProductServiceImpl(
+            PmsProductMapper productMapper,
+            PmsMemberPriceMapper memberPriceMapper,
+            PmsProductLadderMapper productLadderMapper,
+            PmsProductFullReductionMapper productFullReductionMapper,
+            PmsSkuStockMapper skuStockMapper,
+            PmsProductAttributeValueMapper productAttributeValueMapper,
+            SkuStockService skuService,
+            JdbcTemplate jdbc) {
+        this.skuService = skuService;
+        this.jdbc = jdbc;
         this.productMapper = productMapper;
         this.memberPriceMapper = memberPriceMapper;
         this.productLadderMapper = productLadderMapper;
@@ -86,16 +102,32 @@ public class ProductServiceImpl implements ProductService {
         productMapper.insert(product);
         Long productId = product.getId();
         // 会员价格
-        relateAndInsertList(memberPriceMapper, productParam.getMemberPriceList(), productId);
+        relateAndInsertList(
+                memberPriceMapper,
+                PmsMemberPrice::setProductId,
+                productParam.getMemberPriceList(),
+                productId);
         // 阶梯价格
-        relateAndInsertList(productLadderMapper, productParam.getProductLadderList(), productId);
+        relateAndInsertList(
+                productLadderMapper,
+                PmsProductLadder::setProductId,
+                productParam.getProductLadderList(),
+                productId);
         // 满减价格
-        relateAndInsertList(productFullReductionMapper, productParam.getProductFullReductionList(), productId);
+        relateAndInsertList(
+                productFullReductionMapper,
+                PmsProductFullReduction::setProductId,
+                productParam.getProductFullReductionList(),
+                productId);
         // sku库存
-        handleSkuStockCode(productParam.getSkuStockList(), productId);
-        relateAndInsertList(skuStockMapper, productParam.getSkuStockList(), productId);
+        skuService.update(productId, productParam.getSkuStockList());
+        saveAssociations(productId, productParam);
         // 属性值
-        relateAndInsertList(productAttributeValueMapper, productParam.getProductAttributeValueList(), productId);
+        relateAndInsertList(
+                productAttributeValueMapper,
+                PmsProductAttributeValue::setProductId,
+                productParam.getProductAttributeValueList(),
+                productId);
         return 1;
     }
 
@@ -105,24 +137,74 @@ public class ProductServiceImpl implements ProductService {
         PmsProduct product = new PmsProduct();
         BeanUtils.copyProperties(productParam, product);
         product.setId(id);
+        var current =
+                productMapper.selectOne(
+                        new LambdaQueryWrapper<PmsProduct>()
+                                .select(PmsProduct::getId, PmsProduct::getProductSn)
+                                .eq(PmsProduct::getId, id)
+                                .last("FOR UPDATE"));
+        if (current == null) throw new ApiException("商品不存在");
+        if (product.getProductSn() == null) product.setProductSn(current.getProductSn());
         productMapper.updateById(product);
-        // 会员价格
-        memberPriceMapper.delete(new LambdaQueryWrapper<PmsMemberPrice>().eq(PmsMemberPrice::getProductId, id));
-        relateAndInsertList(memberPriceMapper, productParam.getMemberPriceList(), id);
-        // 阶梯价格
-        productLadderMapper.delete(new LambdaQueryWrapper<PmsProductLadder>().eq(PmsProductLadder::getProductId, id));
-        relateAndInsertList(productLadderMapper, productParam.getProductLadderList(), id);
-        // 满减价格
-        productFullReductionMapper.delete(new LambdaQueryWrapper<PmsProductFullReduction>().eq(PmsProductFullReduction::getProductId, id));
-        relateAndInsertList(productFullReductionMapper, productParam.getProductFullReductionList(), id);
-        // sku库存
-        skuStockMapper.delete(new LambdaQueryWrapper<PmsSkuStock>().eq(PmsSkuStock::getProductId, id));
-        handleSkuStockCode(productParam.getSkuStockList(), id);
-        relateAndInsertList(skuStockMapper, productParam.getSkuStockList(), id);
-        // 属性值
-        productAttributeValueMapper.delete(new LambdaQueryWrapper<PmsProductAttributeValue>().eq(PmsProductAttributeValue::getProductId, id));
-        relateAndInsertList(productAttributeValueMapper, productParam.getProductAttributeValueList(), id);
+        if (productParam.getMemberPriceList() != null) {
+            memberPriceMapper.delete(
+                    new LambdaQueryWrapper<PmsMemberPrice>().eq(PmsMemberPrice::getProductId, id));
+            relateAndInsertList(
+                    memberPriceMapper,
+                    PmsMemberPrice::setProductId,
+                    productParam.getMemberPriceList(),
+                    id);
+        }
+        if (productParam.getProductLadderList() != null) {
+            productLadderMapper.delete(
+                    new LambdaQueryWrapper<PmsProductLadder>()
+                            .eq(PmsProductLadder::getProductId, id));
+            relateAndInsertList(
+                    productLadderMapper,
+                    PmsProductLadder::setProductId,
+                    productParam.getProductLadderList(),
+                    id);
+        }
+        if (productParam.getProductFullReductionList() != null) {
+            productFullReductionMapper.delete(
+                    new LambdaQueryWrapper<PmsProductFullReduction>()
+                            .eq(PmsProductFullReduction::getProductId, id));
+            relateAndInsertList(
+                    productFullReductionMapper,
+                    PmsProductFullReduction::setProductId,
+                    productParam.getProductFullReductionList(),
+                    id);
+        }
+        if (productParam.getProductAttributeValueList() != null) {
+            productAttributeValueMapper.delete(
+                    new LambdaQueryWrapper<PmsProductAttributeValue>()
+                            .eq(PmsProductAttributeValue::getProductId, id));
+            relateAndInsertList(
+                    productAttributeValueMapper,
+                    PmsProductAttributeValue::setProductId,
+                    productParam.getProductAttributeValueList(),
+                    id);
+        }
+        skuService.update(id, productParam.getSkuStockList());
+        saveAssociations(id, productParam);
         return 1;
+    }
+
+    @Override
+    public Map<String, List<ProductService.Option>> editorOptions() {
+        RowMapper<ProductService.Option> option =
+                (row, i) -> new ProductService.Option(row.getLong(1), row.getString(2));
+        return Map.of(
+                "subjects",
+                        jdbc.query("SELECT id,title FROM cms_subject ORDER BY title,id", option),
+                "areas",
+                        jdbc.query(
+                                "SELECT id,name FROM cms_prefrence_area ORDER BY name,id", option),
+                "attributes",
+                        jdbc.query(
+                                "SELECT id,name FROM pms_product_attribute ORDER BY name,id",
+                                option),
+                "levels", jdbc.query("SELECT id,name FROM ums_member_level ORDER BY id", option));
     }
 
     @Override
@@ -131,6 +213,17 @@ public class ProductServiceImpl implements ProductService {
         if (product == null) return null;
         PmsProductResult result = new PmsProductResult();
         BeanUtils.copyProperties(product, result);
+        result.setSubjectIds(
+                jdbc.queryForList(
+                        "SELECT subject_id FROM cms_subject_product_relation WHERE product_id=?",
+                        Long.class,
+                        id));
+        result.setPreferenceAreaIds(
+                jdbc.queryForList(
+                        "SELECT prefrence_area_id FROM cms_prefrence_area_product_relation WHERE"
+                            + " product_id=?",
+                        Long.class,
+                        id));
         // 填充关联数据
         result.setMemberPriceList(memberPriceMapper.selectList(
                 new LambdaQueryWrapper<PmsMemberPrice>().eq(PmsMemberPrice::getProductId, id)));
@@ -144,8 +237,15 @@ public class ProductServiceImpl implements ProductService {
                 new LambdaQueryWrapper<PmsProductAttributeValue>().eq(PmsProductAttributeValue::getProductId, id)));
         // 设置父分类id
         if (product.getProductCategoryId() != null) {
-            // 简化处理：根据需要可以注入 ProductCategoryMapper 查询
-            result.setCateParentId(0L);
+            jdbc
+                    .queryForList(
+                            "SELECT parent_id FROM pms_product_category WHERE id=?",
+                            Long.class,
+                            product.getProductCategoryId())
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .ifPresent(result::setCateParentId);
         }
         return result;
     }
@@ -198,10 +298,11 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public int updateDeleteStatus(List<Long> ids, Integer deleteStatus) {
-        PmsProduct record = new PmsProduct();
-        record.setDeleteStatus(deleteStatus);
-        return productMapper.update(record,
-                new LambdaUpdateWrapper<PmsProduct>().in(PmsProduct::getId, ids));
+        return productMapper.update(
+                null,
+                new LambdaUpdateWrapper<PmsProduct>()
+                        .in(PmsProduct::getId, ids)
+                        .set(PmsProduct::getDeleteStatus, deleteStatus));
     }
 
     @Override
@@ -227,41 +328,40 @@ public class ProductServiceImpl implements ProductService {
         wrapper.select(PmsProduct.class, info -> !HEAVY_TEXT_COLUMNS.contains(info.getColumn()));
     }
 
-    /**
-     * 生成sku编码
-     */
-    private void handleSkuStockCode(List<? extends PmsSkuStock> skuStockList, Long productId) {
-        if (CollectionUtils.isEmpty(skuStockList)) return;
-        for (int i = 0; i < skuStockList.size(); i++) {
-            PmsSkuStock skuStock = skuStockList.get(i);
-            if (!StringUtils.hasText(skuStock.getSkuCode())) {
-                skuStock.setSkuCode(String.format("%s_%03d", String.valueOf(productId), i + 1));
+    private void saveAssociations(Long id, PmsProductParam param) {
+        if (param.getSubjectIds() != null) {
+            jdbc.update("DELETE FROM cms_subject_product_relation WHERE product_id=?", id);
+            for (Long subject : new LinkedHashSet<>(param.getSubjectIds())) {
+                if (jdbc.update(
+                                "INSERT INTO cms_subject_product_relation(product_id,subject_id)"
+                                    + " SELECT ?,id FROM cms_subject WHERE id=?",
+                                id,
+                                subject)
+                        != 1) throw new ApiException("专题不存在");
             }
-            skuStock.setProductId(productId);
+        }
+        if (param.getPreferenceAreaIds() != null) {
+            jdbc.update("DELETE FROM cms_prefrence_area_product_relation WHERE product_id=?", id);
+            for (Long area : new LinkedHashSet<>(param.getPreferenceAreaIds())) {
+                if (jdbc.update(
+                                "INSERT INTO"
+                                    + " cms_prefrence_area_product_relation(product_id,prefrence_area_id)"
+                                    + " SELECT ?,id FROM cms_prefrence_area WHERE id=?",
+                                id,
+                                area)
+                        != 1) throw new ApiException("优选专区不存在");
+            }
         }
     }
 
-    /**
-     * 建立关系并批量插入
-     */
-    @SuppressWarnings("unchecked")
-    private void relateAndInsertList(Object mapper, List<?> dataList, Long productId) {
-        if (CollectionUtils.isEmpty(dataList)) return;
-        for (Object item : dataList) {
-            try {
-                Method setProductId = item.getClass().getMethod("setProductId", Long.class);
-                setProductId.invoke(item, productId);
-            } catch (Exception e) {
-                throw new RuntimeException("设置productId失败", e);
-            }
-        }
-        for (Object item : dataList) {
-            try {
-                Method insert = mapper.getClass().getMethod("insert", Object.class);
-                insert.invoke(mapper, item);
-            } catch (Exception e) {
-                throw new RuntimeException("批量插入失败", e);
-            }
+    /** 建立关系并批量插入 */
+    private <T> void relateAndInsertList(
+            BaseMapper<T> mapper, BiConsumer<T, Long> setProduct, List<T> rows, Long productId) {
+        if (rows == null) return;
+        for (var row : rows) {
+            setProduct.accept(row, productId);
+            mapper.insert(row);
         }
     }
+
 }

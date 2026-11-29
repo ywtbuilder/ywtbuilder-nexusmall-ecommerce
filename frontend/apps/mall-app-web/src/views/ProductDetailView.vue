@@ -110,8 +110,8 @@
           <!-- 价格 -->
           <div class="price-zone">
             <div class="price-row">
-              <span class="price-label">促销价</span>
-              <span class="price-current"><em>¥</em>{{ formatPrice(selectedSku ? selectedSku.price : detail.price) }}</span>
+              <span class="price-label">{{ detail.flashPrice != null ? '秒杀价' : '售价' }}</span>
+              <span class="price-current"><em>¥</em>{{ formatPrice(detail.flashPrice == null ? selectedSku?.price ?? detail.price : Math.min(selectedSku?.price ?? detail.price ?? detail.flashPrice, detail.flashPrice)) }}</span>
               <span v-if="detail.originalPrice && detail.originalPrice !== detail.price" class="price-origin">¥{{ formatPrice(detail.originalPrice) }}</span>
               <span v-if="discountRate" class="price-badge">{{ discountRate }}折</span>
             </div>
@@ -124,14 +124,11 @@
 
           <!-- 促销 -->
           <div class="promo-zone">
-            <div class="promo-item">
-              <span class="promo-tag">活动</span>
-              <span class="promo-text">满1000减100 · 满2000减200</span>
-            </div>
-            <div class="promo-item">
-              <span class="promo-tag">券</span>
-              <span class="promo-text">领取50元优惠券，下单立用</span>
-            </div>
+            <div v-if="detail.flashPrice != null" class="promo-item"><span class="promo-tag">限时秒杀</span></div>
+            <button v-for="offer in offers" :key="offer.id" type="button" class="promo-item" @click="claimCoupon(offer.id)">
+              <span class="promo-tag">领券</span><span>{{ offer.couponName }} · 减 ¥{{ offer.couponAmount }}</span>
+            </button>
+            <router-link v-if="detail.brandId" :to="'/brands/' + detail.brandId">{{ detail.brandName || '查看品牌' }}</router-link>
           </div>
 
           <!-- SKU 规格选择 -->
@@ -315,17 +312,17 @@ import { ref, computed, onBeforeUnmount, onMounted, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import {
-  appProductApi, cartApi, memberCollectionApi,
+  appProductApi, cartApi, memberCollectionApi, memberCouponApi,
   memberAttentionApi, memberReadHistoryApi, memberAddressApi,
 } from '@mall/api-sdk/app'
 import type { ProductSpecInfo, SkuStockInfo } from '@mall/api-sdk/app/product'
-import type { MemberAddress } from '@mall/api-sdk/app/member'
+import type { MemberAddress, MemberCoupon } from '@mall/api-sdk/app/member'
 import { cancelWarmup, warmupImages } from '@/utils/imageWarmup'
 
 interface ProductData {
   id: number; brandId?: number; productCategoryId?: number
   name?: string; pic?: string; albumPics?: string; subTitle?: string
-  description?: string; price?: number; originalPrice?: number
+  description?: string; price?: number; originalPrice?: number; flashPrice?: number
   sale?: number; stock?: number; unit?: string; weight?: number
   detailHtml?: string; detailMobileHtml?: string; brandName?: string
   productCategoryName?: string; productSn?: string
@@ -339,6 +336,12 @@ interface ProductData {
 const route  = useRoute()
 const router = useRouter()
 const detail = ref<ProductData | null>(null)
+const offers = ref<MemberCoupon[]>([])
+async function claimCoupon(id: number) {
+  if (!localStorage.getItem('token')) { router.push('/login'); return }
+  try { await memberCouponApi.add(id); showToast('优惠券已领取') }
+  catch (error) { showToast((error as Error).message) }
+}
 const adding = ref(false)
 const collected = ref(false)
 const qty = ref(1)
@@ -718,6 +721,7 @@ onMounted(async () => {
   const id = Number(route.params.id)
   if (!id) { showToast('商品参数错误'); return }
   try {
+    void memberCouponApi.listByProduct(id).then(({ data }) => { offers.value = data.data }).catch(() => {})
     const { data } = await appProductApi.detail(id)
     const normalized = normalizeProduct(data.data as unknown as Record<string, unknown>)
     detail.value = normalized

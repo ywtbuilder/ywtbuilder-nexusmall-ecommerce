@@ -8,16 +8,27 @@ import org.springframework.data.elasticsearch.repository.config.EnableElasticsea
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@ComponentScan(basePackages = {"com.mall"})
+@ComponentScan(
+        basePackages = {
+            "com.mall.job",
+            "com.mall.common",
+            "com.mall.module.order",
+            "com.mall.module.search",
+            "com.mall.module.product",
+            "com.mall.module.cart",
+            "com.mall.module.marketing",
+            "com.mall.module.member.checkout"
+        })
 @EnableScheduling
-@MapperScan(basePackages = {
-    "com.mall.module.product.mapper",
-    "com.mall.module.cart.mapper",
-    "com.mall.module.order.mapper",
-    "com.mall.module.member.mapper",
-    "com.mall.module.marketing.mapper",
-    "com.mall.module.payment.mapper"
-})
+@MapperScan(
+        basePackages = {
+            "com.mall.module.product.mapper",
+            "com.mall.module.cart.mapper",
+            "com.mall.module.order.mapper",
+            "com.mall.module.member.mapper",
+            "com.mall.module.marketing.mapper",
+            "com.mall.module.payment.mapper"
+        })
 @EnableElasticsearchRepositories(basePackages = {"com.mall.module.search.repository"})
 public class MallJobApplication {
 

@@ -7,11 +7,14 @@ import com.mall.module.product.dto.PmsProductParam;
 import com.mall.module.product.dto.PmsProductResult;
 import com.mall.module.product.entity.PmsProduct;
 import com.mall.module.product.service.ProductService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商品管理 — 对标 V1 PmsProductController（V2 已实现 CRUD + 审核/状态）
@@ -27,6 +30,11 @@ public class PmsProductController {
 
     public PmsProductController(ProductService productService) {
         this.productService = productService;
+    }
+
+    @GetMapping("/editorOptions")
+    public CommonResult<Map<String, List<ProductService.Option>>> editorOptions() {
+        return CommonResult.success(productService.editorOptions());
     }
 
     @Operation(summary = "创建商品")

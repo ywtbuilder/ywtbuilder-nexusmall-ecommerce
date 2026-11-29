@@ -1,15 +1,15 @@
 package com.mall.admin.controller;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.mall.common.api.CommonPage;
 import com.mall.common.api.CommonResult;
 import com.mall.module.marketing.entity.SmsCoupon;
 import com.mall.module.marketing.service.CouponService;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 优惠券管理 — 对标 V1 SmsCouponController（V2 已实现）
@@ -48,11 +48,13 @@ public class SmsCouponController {
 
     @Operation(summary = "优惠券分页列表")
     @GetMapping("/list")
-    public CommonResult<CommonPage<SmsCoupon>> list(@RequestParam(required = false) String name,
-                                                    @RequestParam(required = false) Integer type,
-                                                    @RequestParam(defaultValue = "1") Integer pageNum,
-                                                    @RequestParam(defaultValue = "5") Integer pageSize) {
-        Page<SmsCoupon> page = couponService.list(name, type, pageNum, pageSize);
+    public CommonResult<CommonPage<SmsCoupon>> list(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) Integer type,
+            @RequestParam(required = false) Integer useType,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "5") Integer pageSize) {
+        Page<SmsCoupon> page = couponService.list(name, type, useType, pageNum, pageSize);
         return CommonResult.success(CommonPage.from(page));
     }
 

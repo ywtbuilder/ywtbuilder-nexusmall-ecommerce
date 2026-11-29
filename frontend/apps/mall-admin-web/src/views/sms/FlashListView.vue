@@ -2,7 +2,7 @@
   <div class="page">
     <div class="page-header">
       <h2 class="page-title">秒杀活动</h2>
-      <p class="page-desc">管理限时秒杀活动及场次设置</p>
+      <p class="page-desc">管理限时秒杀活动及场次，时间按北京时间计算</p>
     </div>
 
     <el-card shadow="never" class="toolbar-card">
@@ -52,7 +52,7 @@
       <el-form :model="editForm" label-width="100px">
         <el-form-item label="活动名称"><el-input v-model="editForm.title" /></el-form-item>
         <el-form-item label="活动日期">
-          <el-date-picker v-model="dateRange" type="daterange" range-separator="至" start-placeholder="开始" end-placeholder="结束" />
+          <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD[T]00:00:00" range-separator="至" start-placeholder="开始" end-placeholder="结束" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -74,8 +74,9 @@
             <el-switch :model-value="row.status === 1" @change="(v: boolean) => handleSessionStatus(row, v)" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120">
+        <el-table-column label="操作" width="170">
           <template #default="{ row }">
+            <el-button link type="primary" @click="productSession = row.id">商品</el-button>
             <el-button link type="primary" @click="editSession(row)">编辑</el-button>
             <el-button link type="danger" @click="deleteSession(row)">删除</el-button>
           </template>
@@ -83,12 +84,14 @@
       </el-table>
     </el-dialog>
 
+    <FlashProductsDialog v-if="currentFlash && productSession" :campaign="currentFlash.id" :session="productSession" @close="productSession = undefined" />
+
     <!-- 场次编辑 -->
     <el-dialog v-model="sessionEditVisible" :title="sessionForm.id ? '编辑场次' : '新增场次'" width="500px">
       <el-form :model="sessionForm" label-width="100px">
         <el-form-item label="场次名称"><el-input v-model="sessionForm.name" /></el-form-item>
-        <el-form-item label="开始时间"><el-time-picker v-model="sessionForm.startTime" /></el-form-item>
-        <el-form-item label="结束时间"><el-time-picker v-model="sessionForm.endTime" /></el-form-item>
+        <el-form-item label="开始时间"><el-time-picker value-format="HH:mm:ss" v-model="sessionForm.startTime" /></el-form-item>
+        <el-form-item label="结束时间"><el-time-picker value-format="HH:mm:ss" v-model="sessionForm.endTime" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="sessionEditVisible = false">取消</el-button>
@@ -101,6 +104,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import FlashProductsDialog from './FlashProductsDialog.vue'
 import { flashApi, flashSessionApi } from '@mall/api-sdk'
 import type { FlashPromotion, FlashPromotionSession } from '@mall/api-sdk/admin/marketing'
 
@@ -114,6 +118,7 @@ const editForm = ref<Partial<FlashPromotion>>({})
 const dateRange = ref<[string, string] | null>(null)
 
 // 场次
+const productSession = ref<number>()
 const sessionVisible = ref(false)
 const sessionEditVisible = ref(false)
 const currentFlash = ref<FlashPromotion | null>(null)
@@ -130,7 +135,7 @@ async function fetchList() {
 }
 
 function openAdd() {
-  editForm.value = {}
+  editForm.value = { status: 0 }
   dateRange.value = null
   dialogVisible.value = true
 }
@@ -142,6 +147,7 @@ function handleEdit(row: FlashPromotion) {
 }
 
 async function handleSave() {
+  if (!dateRange.value || !editForm.value.title?.trim()) { ElMessage.warning('请输入活动名称和日期'); return }
   saving.value = true
   try {
     const d = { ...editForm.value } as FlashPromotion
@@ -168,7 +174,7 @@ async function handleDelete(row: FlashPromotion) {
 
 async function viewSessions(row: FlashPromotion) {
   currentFlash.value = row
-  const { data } = await flashSessionApi.selectList(row.id)
+  const { data } = await flashSessionApi.list()
   sessions.value = data.data
   sessionVisible.value = true
 }
@@ -184,6 +190,9 @@ function editSession(row: FlashPromotionSession) {
 }
 
 async function saveSession() {
+  if (!sessionForm.value.name?.trim() || !sessionForm.value.startTime || !sessionForm.value.endTime || sessionForm.value.endTime <= sessionForm.value.startTime) {
+    ElMessage.warning('请输入场次名称和有效的起止时间'); return
+  }
   saving.value = true
   try {
     const d = sessionForm.value as FlashPromotionSession

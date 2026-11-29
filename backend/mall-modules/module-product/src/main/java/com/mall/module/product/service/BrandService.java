@@ -9,6 +9,7 @@ import java.util.List;
  * 商品品牌服务
  */
 public interface BrandService {
+    Page<PmsBrand> visible(boolean recommended, int pageNum, int pageSize);
 
     /** 获取全部品牌 */
     List<PmsBrand> listAll();

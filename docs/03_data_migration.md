@@ -1,6 +1,6 @@
 ﻿---
 owner: backend-data
-updated: 2026-02-26
+updated: 2026-11-29
 scope: mall-v3
 audience: dev,ops
 doc_type: migration
@@ -29,7 +29,7 @@ doc_type: migration
 
 含义：
 
-1. 全新 `mysql_data` 卷第一次启动时，`V1/V2/V3/V5/V6/V9` 会被 MySQL 入口脚本执行。
+1. 全新 `mysql_data` 卷第一次启动时，入口脚本先执行 `00_schema.sql` 创建基础表，再执行同目录的扩展 SQL。
 2. 非首次启动不会自动重复执行。
 
 ### 2.2 手工初始化脚本（推荐入口）
@@ -46,7 +46,7 @@ cd d:/Desktop/work/mall/project_mall_v3
 1. 默认：执行 `migration/*.sql` + `seed/*.sql`
 2. `-Reset`：先重建 `mall` 库，再执行导入
 3. `-SeedOnly`：仅执行 `seed/*.sql`
-4. 当前脚本通过 PowerShell 管道写入 `docker exec mysql`，中文内容存在编码风险（与仓库 AGENTS 推荐口径不一致）。
+4. 脚本以 UTF-8 传输 SQL 并指定 MySQL 客户端字符集。迁移或种子执行失败时返回非零退出码。
 
 ### 2.3 SQL 执行编码建议（生产与中文数据）
 
@@ -71,6 +71,9 @@ docker exec mallv3-mysql mysql -uroot -proot --default-character-set=utf8mb4 mal
 
 | 文件 | 关键语义 |
 |---|---|
+| `00_schema.sql` | 新库的 76 张基础表，保留已有表和记录 |
+| `V10__checkout_reservations.sql` | 下单请求去重、秒杀预留明细和初始积分规则 |
+| `V11__checkout_indexes.sql` | 结算商品、优惠和超时订单的查询索引 |
 | `V1__baseline.sql` | 基线占位（`SELECT 1`），不包含全量建表 DDL |
 | `V2__v3_schema_additions.sql` | 幂等新增：`oms_order.payment_id`、`ums_member.avatar_url`、`oms_payment_log` |
 | `V3__default_order_setting.sql` | 幂等写入默认订单超时配置（`INSERT IGNORE`） |
@@ -78,9 +81,9 @@ docker exec mallv3-mysql mysql -uroot -proot --default-character-set=utf8mb4 mal
 | `V6__performance_search_and_asset_indexes.sql` | 新增性能与检索相关索引，优化首页/搜索/资产查询链路 |
 | `V9__external_asset_map.sql` | 新增外链资源映射表，支撑外链迁移批次审计与回滚 |
 
-### 3.1 基线 schema 前置条件
+### 3.1 从空库或旧库初始化
 
-`data/migration/` 当前不包含完整基础建表脚本。对“全新空库”执行时，需要先准备基础 schema（例如导入 `project_mall_v1/mall_v1/document/sql/mall.sql` 或使用已有已初始化的数据卷），再执行 V2/V3/V5/V6/V9 与 seed 导入。
+新库使用仓库内的 `00_schema.sql` 和增量脚本，再导入 `V100`、`V101` 获取基础账号和样例商品。已有库可通过 `scripts/init-db.ps1 -SeedProfile minimal` 执行迁移和幂等种子，请保留原库并省略 `-Reset`。使用其他 MySQL 实例时，先导入 `00_schema.sql`，再按版本号执行增量 SQL。
 
 ## 4. 种子文件语义
 

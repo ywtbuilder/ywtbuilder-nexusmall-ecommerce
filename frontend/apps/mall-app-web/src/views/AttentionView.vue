@@ -18,7 +18,7 @@
             @error="(e:any) => onLogoError(e)" />
         </div>
         <div class="brand-info">
-          <div class="brand-name">{{ item.brandName || '品牌' }}</div>
+          <router-link class="brand-name" :to="'/brands/' + item.brandId">{{ item.brandName || '品牌' }}</router-link>
           <div class="brand-time" v-if="item.createTime">关注于 {{ formatDate(item.createTime) }}</div>
         </div>
         <button class="follow-btn followed" @click="remove(item.brandId!)">
@@ -36,7 +36,7 @@
         </svg>
         <p class="empty-title">暂无关注品牌</p>
         <p class="empty-desc">关注品牌后，可及时获取新品和优惠信息</p>
-        <button class="go-shop-btn" @click="$router.push('/')">去逛逛</button>
+        <button class="go-shop-btn" @click="$router.push('/brands')">去逛逛</button>
       </div>
 
       <!-- 错误 -->

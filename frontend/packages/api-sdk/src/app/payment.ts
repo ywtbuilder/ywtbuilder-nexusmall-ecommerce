@@ -7,6 +7,9 @@ export interface PaymentParam {
 }
 
 export interface PaymentResult {
+  paid: boolean
+  mode: string
+  payStatus: number
   payUrl?: string
   paySign?: string
   outTradeNo?: string
@@ -16,10 +19,7 @@ export const paymentApi = {
   create: (data: PaymentParam) =>
     appRequest.post<ApiResult<PaymentResult>>('/payment/create', null, { params: data }),
 
-  notify: (data: Record<string, unknown>) =>
-    appRequest.post<ApiResult<null>>('/payment/notify', data),
-
   query: (orderId: number) =>
-    appRequest.get<ApiResult<Record<string, unknown>>>('/payment/query', { params: { orderId } }),
+    appRequest.get<ApiResult<PaymentResult>>('/payment/query', { params: { orderId } }),
 }
 

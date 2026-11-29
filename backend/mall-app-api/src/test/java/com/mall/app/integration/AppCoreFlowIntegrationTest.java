@@ -1,33 +1,46 @@
 package com.mall.app.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mall.app.MallAppApiApplication;
 import com.mall.test.AbstractMvcIntegrationTest;
+
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * App 核心购物流程集成测试
- * <p>
- * 端到端测试链路：注册 → 登录 → 浏览商品 → 加入购物车 → 查看购物车 → 清空购物车
- * <p>
- * 使用 TestContainers MySQL 8.0 + Redis 7 提供真实中间件环境。
+ *
+ * <p>端到端测试链路：注册 → 登录 → 浏览商品 → 加入购物车 → 查看购物车 → 清空购物车
+ *
+ * <p>使用 TestContainers MySQL 8.0 + Redis 7 提供真实中间件环境。
  */
-@SpringBootTest(classes = MallAppApiApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        classes = MallAppApiApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@Sql(scripts = "classpath:sql/schema-test.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+@Sql(
+        scripts = {
+            "classpath:mall-migrations/00_schema.sql",
+            "classpath:mall-migrations/V2__v3_schema_additions.sql",
+            "classpath:mall-migrations/V5__product_blob_tables.sql",
+            "classpath:mall-migrations/V10__checkout_reservations.sql",
+            "classpath:sql/schema-test.sql"
+        },
+        executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 @DisplayName("App 核心购物流程集成测试")
 class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
 
@@ -48,12 +61,12 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(1)
     @DisplayName("1. 注册新用户 — 无验证码场景")
     void step1_register() throws Exception {
-        String body = objectMapper.writeValueAsString(
-                java.util.Map.of(
-                        "username", TEST_USERNAME,
-                        "password", TEST_PASSWORD,
-                        "telephone", TEST_PHONE
-                ));
+        String body =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "username", TEST_USERNAME,
+                                "password", TEST_PASSWORD,
+                                "telephone", TEST_PHONE));
 
         mockMvc.perform(post("/sso/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,12 +79,12 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(2)
     @DisplayName("2. 重复注册应失败")
     void step2_register_duplicate() throws Exception {
-        String body = objectMapper.writeValueAsString(
-                java.util.Map.of(
-                        "username", TEST_USERNAME,
-                        "password", TEST_PASSWORD,
-                        "telephone", TEST_PHONE
-                ));
+        String body =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "username", TEST_USERNAME,
+                                "password", TEST_PASSWORD,
+                                "telephone", TEST_PHONE));
 
         MvcResult result = mockMvc.perform(post("/sso/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -90,11 +103,11 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(3)
     @DisplayName("3. 使用正确密码登录")
     void step3_login_success() throws Exception {
-        String body = objectMapper.writeValueAsString(
-                java.util.Map.of(
-                        "username", TEST_USERNAME,
-                        "password", TEST_PASSWORD
-                ));
+        String body =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "username", TEST_USERNAME,
+                                "password", TEST_PASSWORD));
 
         MvcResult result = mockMvc.perform(post("/sso/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -105,7 +118,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        loginToken = json.get("data").get("tokenHead").asText() + json.get("data").get("token").asText();
+        loginToken =
+                json.get("data").get("tokenHead").asText() + json.get("data").get("token").asText();
         assertThat(loginToken).isNotBlank();
     }
 
@@ -113,11 +127,9 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(4)
     @DisplayName("4. 使用错误密码登录应失败")
     void step4_login_wrong_password() throws Exception {
-        String body = objectMapper.writeValueAsString(
-                java.util.Map.of(
-                        "username", TEST_USERNAME,
-                        "password", "WrongPassword"
-                ));
+        String body =
+                objectMapper.writeValueAsString(
+                        Map.of("username", TEST_USERNAME, "password", "WrongPassword"));
 
         MvcResult result = mockMvc.perform(post("/sso/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -217,11 +229,12 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(20)
     @DisplayName("20. 添加商品到购物车")
     void step20_cart_add() throws Exception {
-        String cartItem = objectMapper.writeValueAsString(java.util.Map.of(
-                "productId", 1,
-                "productSkuId", 1,
-                "quantity", 2
-        ));
+        String cartItem =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "productId", 1,
+                                "productSkuId", 1,
+                                "quantity", 2));
 
         mockMvc.perform(post("/cart/add")
                         .header("Authorization", loginToken)
@@ -247,7 +260,7 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
         assertThat(data.size()).isGreaterThanOrEqualTo(1);
         // productName 由后端从 pms_product 查询，seed 中 id=1 为 iPhone 15 Pro Max
         assertThat(data.get(0).get("productName").asText()).isEqualTo("iPhone 15 Pro Max");
-        assertThat(data.get(0).get("price").decimalValue()).isGreaterThan(java.math.BigDecimal.ZERO);
+        assertThat(data.get(0).get("price").decimalValue()).isGreaterThan(BigDecimal.ZERO);
         assertThat(data.get(0).get("quantity").asInt()).isEqualTo(2);
     }
 
@@ -259,7 +272,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
         MvcResult listResult = mockMvc.perform(get("/cart/list")
                         .header("Authorization", loginToken))
                 .andReturn();
-        JsonNode items = objectMapper.readTree(listResult.getResponse().getContentAsString()).get("data");
+        JsonNode items =
+                objectMapper.readTree(listResult.getResponse().getContentAsString()).get("data");
         long cartItemId = items.get(0).get("id").asLong();
 
         mockMvc.perform(get("/cart/update/quantity")
@@ -273,7 +287,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
         MvcResult updatedResult = mockMvc.perform(get("/cart/list")
                         .header("Authorization", loginToken))
                 .andReturn();
-        JsonNode updatedItems = objectMapper.readTree(updatedResult.getResponse().getContentAsString()).get("data");
+        JsonNode updatedItems =
+                objectMapper.readTree(updatedResult.getResponse().getContentAsString()).get("data");
         assertThat(updatedItems.get(0).get("quantity").asInt()).isEqualTo(5);
     }
 
@@ -281,11 +296,12 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
     @Order(23)
     @DisplayName("23. 再次添加相同商品 — 应累加数量")
     void step23_cart_add_same_product() throws Exception {
-        String cartItem = objectMapper.writeValueAsString(java.util.Map.of(
-                "productId", 1,
-                "productSkuId", 1,
-                "quantity", 3
-        ));
+        String cartItem =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "productId", 1,
+                                "productSkuId", 1,
+                                "quantity", 3));
 
         mockMvc.perform(post("/cart/add")
                         .header("Authorization", loginToken)
@@ -298,7 +314,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
         MvcResult result = mockMvc.perform(get("/cart/list")
                         .header("Authorization", loginToken))
                 .andReturn();
-        JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
+        JsonNode data =
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
         assertThat(data.size()).isEqualTo(1); // 仍然是 1 个购物车项
         assertThat(data.get(0).get("quantity").asInt()).isEqualTo(8);
     }
@@ -316,7 +333,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
         MvcResult result = mockMvc.perform(get("/cart/list")
                         .header("Authorization", loginToken))
                 .andReturn();
-        JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
+        JsonNode data =
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
         assertThat(data.size()).isEqualTo(0);
     }
 
@@ -334,7 +352,8 @@ class AppCoreFlowIntegrationTest extends AbstractMvcIntegrationTest {
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        String newToken = json.get("data").get("tokenHead").asText() + json.get("data").get("token").asText();
+        String newToken =
+                json.get("data").get("tokenHead").asText() + json.get("data").get("token").asText();
         assertThat(newToken).isNotBlank();
         // 更新 token 用于后续测试
         loginToken = newToken;

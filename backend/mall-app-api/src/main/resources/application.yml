@@ -47,6 +47,15 @@ management:
         include: health,info
 
 mall:
+  payment:
+    mode: ${MALL_PAYMENT_MODE:disabled}
+    app-id: ${MALL_PAYMENT_APP_ID:}
+    seller-id: ${MALL_PAYMENT_SELLER_ID:}
+    private-key: ${MALL_PAYMENT_PRIVATE_KEY:}
+    public-key: ${MALL_PAYMENT_PUBLIC_KEY:}
+    gateway: ${MALL_PAYMENT_GATEWAY:https://openapi-sandbox.dl.alipaydev.com/gateway.do}
+    notify-url: ${MALL_PAYMENT_NOTIFY_URL:}
+    return-url: ${MALL_PAYMENT_RETURN_URL:}
   auth:
     token-header: Authorization
     token-head: "Bearer "

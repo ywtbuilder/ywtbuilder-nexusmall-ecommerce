@@ -2,3 +2,7 @@
 spring:
   main:
     lazy-initialization: true
+
+mall:
+  payment:
+    mode: ${MALL_PAYMENT_MODE:mock}

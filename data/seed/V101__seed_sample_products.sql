@@ -200,6 +200,12 @@ VALUES
     (3, 0, '新人专享满100减50',  0, 2000, 50.00, 1, 100.00,
      NOW(), DATE_ADD(NOW(), INTERVAL 60 DAY), 0, '新注册用户专享', 2000, 0, 0, NOW(), NULL, NULL);
 
+-- The phone-category coupon applies to the phone category used by the sample products.
+INSERT INTO sms_coupon_product_category_relation (coupon_id, product_category_id, product_category_name)
+SELECT c.id, pc.id, pc.name FROM sms_coupon c JOIN pms_product_category pc ON pc.id=11
+WHERE c.id=2 AND c.name='手机专区满5000减300' AND c.use_type=1 AND pc.name='手机通讯'
+  AND NOT EXISTS (SELECT 1 FROM sms_coupon_product_category_relation r WHERE r.coupon_id=c.id);
+
 -- ══════════════════ Home Advertise (Banners) ══════════════════
 INSERT IGNORE INTO sms_home_advertise
     (id, name, type, pic, start_time, end_time, status, click_count, order_count, url, note, sort)

@@ -92,27 +92,21 @@ function formatDate(s?: string) {
   return s.slice(0, 10)
 }
 
-function reload() {
-  list.value = []
+let generation = 0
+function reload() { void loadMore() }
+async function loadMore() {
+  const seq = ++generation
+  loading.value = true
   finished.value = false
   errorMsg.value = ''
-  loadMore()
-}
-
-async function loadMore() {
-  if (loading.value || finished.value) return
-  loading.value = true
-  errorMsg.value = ''
+  list.value = []
   try {
-    const res = await memberCouponApi.list(Number(activeTab.value))
-    const data = res.data?.data
-    if (Array.isArray(data)) list.value.push(...data)
-    finished.value = true
-  } catch (e: any) {
-    errorMsg.value = e?.response?.data?.message || '加载失败，请稍后重试'
-    finished.value = true
+    const {data} = await memberCouponApi.wallet(Number(activeTab.value) - 1)
+    if (seq === generation) list.value = data.data ?? []
+  } catch (error) {
+    if (seq === generation) errorMsg.value = (error as Error).message || '优惠券加载失败'
   } finally {
-    loading.value = false
+    if (seq === generation) { finished.value = true; loading.value = false }
   }
 }
 

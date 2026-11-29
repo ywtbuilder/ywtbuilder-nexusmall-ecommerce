@@ -1,12 +1,15 @@
 package com.mall.module.marketing.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+
 import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @TableName("sms_coupon")
@@ -44,4 +47,10 @@ public class SmsCoupon {
     private String code;
     /** 可领取的会员类型：0->无限时 */
     private Integer memberLevel;
+
+    @TableField(exist = false)
+    private List<Long> productIds;
+
+    @TableField(exist = false)
+    private List<Long> categoryIds;
 }

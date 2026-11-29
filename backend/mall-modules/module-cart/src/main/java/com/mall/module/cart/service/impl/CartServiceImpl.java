@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.mall.module.cart.entity.OmsCartItem;
 import com.mall.module.cart.mapper.OmsCartItemMapper;
 import com.mall.module.cart.service.CartService;
+
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -77,7 +78,22 @@ public class CartServiceImpl implements CartService {
     @Override
     public int updateAttr(OmsCartItem cartItem) {
         cartItem.setModifyDate(LocalDateTime.now());
-        return cartItemMapper.updateById(cartItem);
+        if (cartItem.getId() == null
+                || cartItem.getProductId() == null
+                || cartItem.getMemberId() == null) return 0;
+        return cartItemMapper.update(
+                null,
+                new LambdaUpdateWrapper<OmsCartItem>()
+                        .eq(OmsCartItem::getId, cartItem.getId())
+                        .eq(OmsCartItem::getMemberId, cartItem.getMemberId())
+                        .eq(OmsCartItem::getProductId, cartItem.getProductId())
+                        .eq(OmsCartItem::getDeleteStatus, 0)
+                        .set(OmsCartItem::getProductSkuId, cartItem.getProductSkuId())
+                        .set(OmsCartItem::getProductSkuCode, cartItem.getProductSkuCode())
+                        .set(OmsCartItem::getProductAttr, cartItem.getProductAttr())
+                        .set(OmsCartItem::getPrice, cartItem.getPrice())
+                        .set(OmsCartItem::getProductPic, cartItem.getProductPic())
+                        .set(OmsCartItem::getModifyDate, cartItem.getModifyDate()));
     }
 
     @Override

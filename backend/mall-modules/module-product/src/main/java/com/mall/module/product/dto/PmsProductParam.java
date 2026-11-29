@@ -1,6 +1,7 @@
 package com.mall.module.product.dto;
 
 import com.mall.module.product.entity.*;
+
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -12,6 +13,9 @@ import java.util.List;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class PmsProductParam extends PmsProduct {
+    private List<Long> subjectIds;
+    private List<Long> preferenceAreaIds;
+
     /** 商品阶梯价格设置 */
     private List<PmsProductLadder> productLadderList;
     /** 商品满减价格设置 */

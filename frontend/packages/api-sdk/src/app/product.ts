@@ -1,4 +1,4 @@
-import type { ApiResult } from '../core/http'
+import type { ApiResult, PageResult } from '../core/http'
 import { appRequest } from '../core/http'
 
 export interface ProductDetail {
@@ -39,6 +39,7 @@ export interface ProductInfo {
 }
 
 export interface BrandInfo {
+  brandStory?: string
   id: number
   name?: string
   logo?: string
@@ -90,6 +91,13 @@ export interface CouponInfo {
   minPoint?: number
   startTime?: string
   endTime?: string
+}
+
+export const buyerBrandApi = {
+  list: (pageNum: number) => appRequest.get<ApiResult<PageResult<BrandInfo>>>('/brand/list', { params: { pageNum, pageSize: 18 } }),
+  detail: (id: number) => appRequest.get<ApiResult<BrandInfo | null>>('/brand/detail/' + id),
+  products: (brandId: number, pageNum: number) =>
+    appRequest.get<ApiResult<PageResult<ProductInfo>>>('/brand/productList', { params: { brandId, pageNum, pageSize: 18 } }),
 }
 
 export const productApi = {

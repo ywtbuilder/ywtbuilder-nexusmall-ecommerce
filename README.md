@@ -428,7 +428,7 @@ backend/
 | `module-cart` | 购物车增删改查与促销信息 |
 | `module-order` | 下单、订单状态流转、退货申请、订单设置 |
 | `module-marketing` | 优惠券、秒杀、首页广告与推荐 |
-| `module-payment` | 支付抽象与 Mock 支付日志 |
+| `module-payment` | 支付流水与支付宝手机网站支付 |
 | `module-search` | Elasticsearch 商品搜索与索引读写 |
 
 ### 6.4 BFF 与 Job
@@ -1108,7 +1108,9 @@ cd d:/Desktop/work/mall/project_mall_v3
 
 ## 21. 数据迁移与初始化真相（按当前代码事实）
 
-### 21.1 `V1/V2/V3/V5` 的真实含义
+### 21.1 空库建表与增量迁移
+
+`data/migration/00_schema.sql` 创建 76 张基础表，`V10` 增加下单去重、秒杀预留和积分规则。已有库首次使用新版结算前，需要执行增量迁移。
 
 1. `V1__baseline.sql`：仅基线占位（`SELECT 1`），不包含完整建表 DDL
 2. `V2__v3_schema_additions.sql`：补列/补表（如 `oms_payment_log`）
@@ -1244,8 +1246,8 @@ Frontend Job：
 ### 25.1 代码与配置层已知风险
 
 1. `frontend/apps/e2e/playwright.config.ts` 默认 `baseURL` 为 `3000/3100` 占位值，与本仓库默认端口 `8090/8091` 不一致
-2. `module-order` 的 `generateConfirmOrder` 仍是骨架实现，后续需持续完善
-3. `module-payment` 当前为 Mock 支付，联调用途为主，不代表真实支付网关语义
+2. 结算页与创建订单共用 `CheckoutService`。已选商品、地址、优惠和库存均在服务端复核。
+3. 支付支持本地模拟和支付宝手机网站支付。商户配置与回调地址见[支付配置](docs/02_api_contract.md#支付配置)。
 
 ### 25.2 建议补齐文档（来自盘点结论）
 
@@ -1292,6 +1294,8 @@ cd d:/Desktop/work/mall/project_mall_v3
 ---
 
 ## 27. 2026-02-25 全局审查报告（前后端结构与逻辑）
+
+以下为 2026-02-25 的历史审查。下单与支付两项此后已实现，当前行为见[订单与支付接口](docs/02_api_contract.md#支付配置)。
 
 ### 27.1 审查范围与方法
 

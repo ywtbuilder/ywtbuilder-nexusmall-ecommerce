@@ -11,21 +11,26 @@ import com.mall.module.marketing.entity.SmsHomeRecommendSubject;
 import com.mall.module.marketing.mapper.SmsHomeNewProductMapper;
 import com.mall.module.marketing.mapper.SmsHomeRecommendProductMapper;
 import com.mall.module.marketing.mapper.SmsHomeRecommendSubjectMapper;
+import com.mall.module.marketing.service.FlashOffers;
 import com.mall.module.marketing.service.HomeAdvertiseService;
 import com.mall.module.product.entity.PmsProduct;
 import com.mall.module.product.entity.PmsProductCategory;
 import com.mall.module.product.service.BrandService;
 import com.mall.module.product.service.ProductCategoryService;
 import com.mall.module.product.service.ProductService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +51,7 @@ public class HomeController {
     private static final long HOME_CONTENT_CACHE_TTL_MILLIS = 30_000L;
     private static final long HOME_CONTENT_LITE_CACHE_TTL_MILLIS = 30_000L;
 
+    private final FlashOffers flashOffers;
     private final ProductService productService;
     private final ProductCategoryService productCategoryService;
     private final BrandService brandService;
@@ -70,13 +76,16 @@ public class HomeController {
         }
     }
 
-    public HomeController(ProductService productService,
-                          ProductCategoryService productCategoryService,
-                          BrandService brandService,
-                          HomeAdvertiseService homeAdvertiseService,
-                          SmsHomeRecommendSubjectMapper recommendSubjectMapper,
-                          SmsHomeNewProductMapper homeNewProductMapper,
-                          SmsHomeRecommendProductMapper homeRecommendProductMapper) {
+    public HomeController(
+            ProductService productService,
+            ProductCategoryService productCategoryService,
+            BrandService brandService,
+            HomeAdvertiseService homeAdvertiseService,
+            SmsHomeRecommendSubjectMapper recommendSubjectMapper,
+            SmsHomeNewProductMapper homeNewProductMapper,
+            SmsHomeRecommendProductMapper homeRecommendProductMapper,
+            FlashOffers flashOffers) {
+        this.flashOffers = flashOffers;
         this.productService = productService;
         this.productCategoryService = productCategoryService;
         this.brandService = brandService;
@@ -84,6 +93,43 @@ public class HomeController {
         this.recommendSubjectMapper = recommendSubjectMapper;
         this.homeNewProductMapper = homeNewProductMapper;
         this.homeRecommendProductMapper = homeRecommendProductMapper;
+    }
+
+    public record FlashCard(
+            Long id,
+            String name,
+            String pic,
+            BigDecimal price,
+            long sessionId,
+            String sessionName,
+            String startTime,
+            String endTime,
+            String campaign) {}
+
+    @GetMapping("/flash")
+    public CommonResult<List<FlashCard>> flash() {
+        var offers = new LinkedHashMap<Long, FlashOffers.Offer>();
+        flashOffers.active().forEach(offer -> offers.putIfAbsent(offer.productId(), offer));
+        var products = loadVisibleProductsByOrderedIds(List.copyOf(offers.keySet()));
+        return CommonResult.success(
+                products.stream()
+                        .map(
+                                p -> {
+                                    var offer = offers.get(p.getId());
+                                    return new FlashCard(
+                                            p.getId(),
+                                            p.getName(),
+                                            p.getPic(),
+                                            p.getPrice() == null
+                                                    ? offer.price()
+                                                    : p.getPrice().min(offer.price()),
+                                            offer.sessionId(),
+                                            offer.sessionName(),
+                                            offer.startTime(),
+                                            offer.endTime(),
+                                            offer.campaign());
+                                })
+                        .toList());
     }
 
     @Operation(summary = "首页内容聚合")
@@ -120,7 +166,7 @@ public class HomeController {
 
         Map<String, Object> result = new HashMap<>();
         result.put("advertiseList", advertiseList);
-        result.put("brandList", brandService.list(null, 1, 8).getRecords());
+        result.put("brandList", brandService.visible(true, 1, 8).getRecords());
         result.put("newProductList", newProducts);
         result.put("hotProductList", hotProducts);
         result.put("subjectList", getRecommendSubjects(4));
@@ -160,8 +206,9 @@ public class HomeController {
 
     @Operation(summary = "推荐商品列表")
     @GetMapping("/recommendProductList")
-    public CommonResult<List<PmsProduct>> recommendProductList(@RequestParam(defaultValue = "1") Integer pageNum,
-                                                               @RequestParam(defaultValue = "4") Integer pageSize) {
+    public CommonResult<List<PmsProduct>> recommendProductList(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "4") Integer pageSize) {
         List<Long> productIds = homeRecommendProductMapper.selectList(
                         new LambdaQueryWrapper<SmsHomeRecommendProduct>()
                                 .eq(SmsHomeRecommendProduct::getRecommendStatus, 1)
@@ -175,8 +222,9 @@ public class HomeController {
 
     @Operation(summary = "热销商品列表")
     @GetMapping("/hotProductList")
-    public CommonResult<List<PmsProduct>> hotProductList(@RequestParam(defaultValue = "1") Integer pageNum,
-                                                          @RequestParam(defaultValue = "4") Integer pageSize) {
+    public CommonResult<List<PmsProduct>> hotProductList(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "4") Integer pageSize) {
         List<Long> productIds = homeRecommendProductMapper.selectList(
                         new LambdaQueryWrapper<SmsHomeRecommendProduct>()
                                 .eq(SmsHomeRecommendProduct::getRecommendStatus, 1)
@@ -190,8 +238,9 @@ public class HomeController {
 
     @Operation(summary = "新品推荐列表")
     @GetMapping("/newProductList")
-    public CommonResult<List<PmsProduct>> newProductList(@RequestParam(defaultValue = "1") Integer pageNum,
-                                                          @RequestParam(defaultValue = "4") Integer pageSize) {
+    public CommonResult<List<PmsProduct>> newProductList(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "4") Integer pageSize) {
         List<Long> productIds = homeNewProductMapper.selectList(
                         new LambdaQueryWrapper<SmsHomeNewProduct>()
                                 .eq(SmsHomeNewProduct::getRecommendStatus, 1)
@@ -205,9 +254,10 @@ public class HomeController {
 
     @Operation(summary = "专题推荐列表")
     @GetMapping("/subjectList")
-    public CommonResult<List<SmsHomeRecommendSubject>> subjectList(@RequestParam(required = false) Long cateId,
-                                                                    @RequestParam(defaultValue = "1") Integer pageNum,
-                                                                    @RequestParam(defaultValue = "4") Integer pageSize) {
+    public CommonResult<List<SmsHomeRecommendSubject>> subjectList(
+            @RequestParam(required = false) Long cateId,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "4") Integer pageSize) {
         LambdaQueryWrapper<SmsHomeRecommendSubject> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(SmsHomeRecommendSubject::getRecommendStatus, 1);
         wrapper.orderByAsc(SmsHomeRecommendSubject::getSort);
@@ -276,7 +326,9 @@ public class HomeController {
     }
 
     private boolean isAppVisible(PmsProduct product) {
-        return product != null && Integer.valueOf(1).equals(product.getPublishStatus());
+        return product != null
+                && Integer.valueOf(1).equals(product.getPublishStatus())
+                && Integer.valueOf(0).equals(product.getDeleteStatus());
     }
 
     private <T> List<T> page(List<T> data, Integer pageNum, Integer pageSize) {

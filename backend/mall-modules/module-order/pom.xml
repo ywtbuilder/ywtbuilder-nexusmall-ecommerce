@@ -18,6 +18,22 @@
     <dependencies>
         <dependency>
             <groupId>com.mall</groupId>
+            <artifactId>module-cart</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mall</groupId>
+            <artifactId>module-product</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mall</groupId>
+            <artifactId>module-member</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mall</groupId>
+            <artifactId>module-marketing</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mall</groupId>
             <artifactId>shared-common</artifactId>
         </dependency>
         <dependency>

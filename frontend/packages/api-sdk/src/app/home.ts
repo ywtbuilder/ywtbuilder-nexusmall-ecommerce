@@ -40,6 +40,14 @@ export interface HomeProduct {
   sale?: number
 }
 
+export interface FlashProduct extends HomeProduct {
+  sessionId: number
+  sessionName?: string
+  startTime?: string
+  endTime?: string
+  campaign?: string
+}
+
 export interface HomeSubject {
   id: number
   title?: string
@@ -57,6 +65,7 @@ export interface ProductCategory {
 }
 
 export const homeApi = {
+  flash: () => appRequest.get<ApiResult<FlashProduct[]>>('/home/flash'),
   content: () =>
     appRequest.get<ApiResult<HomeContent>>('/home/content'),
 

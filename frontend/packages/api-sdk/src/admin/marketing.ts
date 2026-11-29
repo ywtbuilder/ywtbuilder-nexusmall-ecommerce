@@ -25,6 +25,8 @@ export interface Coupon {
 }
 
 export interface CouponParam extends Coupon {
+  productIds?: number[]
+  categoryIds?: number[]
   productRelationList?: CouponProductRelation[]
   productCategoryRelationList?: CouponProductCategoryRelation[]
 }
@@ -129,7 +131,7 @@ export const flashApi = {
     adminRequest.get<ApiResult<FlashPromotion>>(`/flash/${id}`),
 
   updateStatus: (id: number, status: number) =>
-    adminRequest.post<ApiResult<number>>('/flash/update/status', null, { params: { id, status } }),
+    adminRequest.post<ApiResult<number>>(`/flash/update/status/${id}`, null, { params: { status } }),
 }
 
 export const flashSessionApi = {
@@ -137,7 +139,7 @@ export const flashSessionApi = {
     adminRequest.get<ApiResult<FlashPromotionSession[]>>('/flashSession/list'),
 
   selectList: (flashPromotionId: number) =>
-    adminRequest.get<ApiResult<FlashPromotionSession[]>>(`/flashSession/selectList/${flashPromotionId}`),
+    adminRequest.get<ApiResult<FlashPromotionSession[]>>('/flashSession/selectList', { params: { flashPromotionId } }),
 
   create: (data: FlashPromotionSession) =>
     adminRequest.post<ApiResult<number>>('/flashSession/create', data),
@@ -149,14 +151,14 @@ export const flashSessionApi = {
     adminRequest.post<ApiResult<number>>(`/flashSession/delete/${id}`),
 
   updateStatus: (id: number, status: number) =>
-    adminRequest.post<ApiResult<number>>('/flashSession/update/status', null, { params: { id, status } }),
+    adminRequest.post<ApiResult<number>>(`/flashSession/update/status/${id}`, null, { params: { status } }),
 }
 
 export const flashProductRelationApi = {
   list: (params: Record<string, unknown>) =>
     adminRequest.get<ApiResult<PageResult<FlashPromotionProductRelation>>>('/flashProductRelation/list', { params }),
 
-  create: (data: FlashPromotionProductRelation[]) =>
+  create: (data: Partial<FlashPromotionProductRelation>[]) =>
     adminRequest.post<ApiResult<number>>('/flashProductRelation/create', data),
 
   update: (id: number, data: FlashPromotionProductRelation) =>

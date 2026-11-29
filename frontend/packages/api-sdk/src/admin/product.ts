@@ -27,12 +27,20 @@ export interface Product {
   sale?: number
 }
 
+export type RelationRow = Record<string, string | number | null | undefined>
+export interface EditorOption { id: number; name: string }
 export interface ProductParam extends Product {
-  productLadderList?: unknown[]
-  productFullReductionList?: unknown[]
-  memberPriceList?: unknown[]
-  skuStockList?: unknown[]
-  productAttributeValueList?: unknown[]
+  subjectIds?: number[]
+  preferenceAreaIds?: number[]
+  promotionType?: number
+  promotionPrice?: number
+  promotionStartTime?: string
+  promotionEndTime?: string
+  productLadderList?: RelationRow[]
+  productFullReductionList?: RelationRow[]
+  memberPriceList?: RelationRow[]
+  skuStockList?: RelationRow[]
+  productAttributeValueList?: RelationRow[]
 }
 
 export interface ProductCategory {
@@ -104,10 +112,12 @@ export const productApi = {
   list: (params: Record<string, unknown>) =>
     adminRequest.get<ApiResult<PageResult<Product>>>('/product/list', { params }),
 
-  create: (data: ProductParam) =>
+  editorOptions: () => adminRequest.get<ApiResult<Record<'subjects' | 'areas' | 'attributes' | 'levels', EditorOption[]>>>('/product/editorOptions'),
+
+  create: (data: Partial<ProductParam>) =>
     adminRequest.post<ApiResult<number>>('/product/create', data),
 
-  update: (id: number, data: ProductParam) =>
+  update: (id: number, data: Partial<ProductParam>) =>
     adminRequest.post<ApiResult<number>>(`/product/update/${id}`, data),
 
   getUpdateInfo: (id: number) =>

@@ -1,6 +1,6 @@
 ﻿---
 owner: api
-updated: 2026-02-26
+updated: 2026-11-29
 scope: mall-v3
 audience: dev,qa
 doc_type: contract
@@ -15,9 +15,7 @@ doc_type: contract
 2. OpenAPI 文档：
    - App: `http://localhost:18080/v3/api-docs`
    - Admin: `http://localhost:18081/v3/api-docs`
-3. 本文以 2026-02-25 代码扫描结果为准：
-   - App API：65 个端点
-   - Admin API：154 个端点
+3. 2026-11-29 的 Controller 包含 72 个买家端映射和 155 个后台映射。
 
 ## 2. App API 端点清单（`mall-app-api`，18080）
 
@@ -32,24 +30,27 @@ doc_type: contract
 | POST | `/sso/updatePassword` |
 | GET | `/sso/refreshToken` |
 
-### 2.2 Home（6）
+### 2.2 Home（8）
 
 | Method | Path |
 |---|---|
 | GET | `/home/content` |
+| GET | `/home/content-lite` |
+| GET | `/home/flash` |
 | GET | `/home/productCateList/{parentId}` |
 | GET | `/home/recommendProductList` |
 | GET | `/home/hotProductList` |
 | GET | `/home/newProductList` |
 | GET | `/home/subjectList` |
 
-### 2.3 Product / Brand（6）
+### 2.3 Product / Brand（7）
 
 | Method | Path |
 |---|---|
 | GET | `/product/detail/{id}` |
 | GET | `/product/categoryTreeList` |
 | GET | `/product/search` |
+| GET | `/brand/list` |
 | GET | `/brand/recommendList` |
 | GET | `/brand/detail/{brandId}` |
 | GET | `/brand/productList` |
@@ -89,7 +90,24 @@ doc_type: contract
 | POST | `/payment/notify` |
 | GET | `/payment/query` |
 
-### 2.6 Member 行为（19）
+#### 支付配置
+
+默认模式为 `disabled`。本地 `local` 配置使用 `mock`，页面会标明模拟支付。启用支付宝手机网站支付时，在运行买家 API 的环境设置以下变量。
+
+| 环境变量 | 值 |
+|---|---|
+| `MALL_PAYMENT_MODE` | `alipay` |
+| `MALL_PAYMENT_APP_ID`、`MALL_PAYMENT_SELLER_ID` | 同一环境中的应用 ID 和商户 PID |
+| `MALL_PAYMENT_PRIVATE_KEY`、`MALL_PAYMENT_PUBLIC_KEY` | 应用私钥、支付宝公钥，使用 RSA2 |
+| `MALL_PAYMENT_GATEWAY` | 默认支付宝沙箱。正式商户使用 `https://openapi.alipay.com/gateway.do` |
+| `MALL_PAYMENT_NOTIFY_URL` | 支付宝能访问的 HTTPS 地址，指向买家 API 的 `/payment/notify`。经前端代理时包含代理前缀 |
+| `MALL_PAYMENT_RETURN_URL` | 可选。例如 `https://shop.example/order/detail/{orderId}`，由服务端替换订单 ID |
+
+`/order/confirm` 接收 `cartIds`、`couponHistoryId` 和 `useIntegration`，返回金额、适用券、可用积分和收货地址。`/order/generateOrder` 接收同一组选项、`memberReceiveAddressId`、`expectedPayAmount` 和重复提交时保持相同的 `requestKey`。
+
+`POST /payment/create` 只接收 `orderId` 和 `payType=1`。应付金额来自订单。支付宝模式返回收银台地址，异步通知验签并核对交易后更新订单和库存。同步返回页面通过 `GET /payment/query` 查证状态，未确认的交易由后台轮询核对。零元订单可直接结清。
+
+### 2.6 Member 行为（21）
 
 | Method | Path |
 |---|---|
@@ -109,6 +127,8 @@ doc_type: contract
 | POST | `/member/attention/clear` |
 | POST | `/member/coupon/add/{couponId}` |
 | GET | `/member/coupon/list` |
+| GET | `/member/coupon/listByProduct/{productId}` |
+| GET | `/member/coupon/wallet` |
 | GET | `/member/coupon/list/cart/{type}` |
 | GET | `/member/coupon/listHistory` |
 | GET | `/member/address/list` |
@@ -139,7 +159,7 @@ doc_type: contract
 
 ## 3. Admin API 端点清单（`mall-admin-api`，18081）
 
-### 3.1 按 Tag 统计（全量 154）
+### 3.1 按 Tag 统计（全量 155）
 
 | Tag | 数量 | 典型路径前缀 |
 |---|---:|---|
@@ -149,7 +169,7 @@ doc_type: contract
 | `UmsResource` | 6 | `/resource/*` |
 | `UmsResourceCategory` | 4 | `/resourceCategory/*` |
 | `UmsMemberLevel` | 1 | `/memberLevel/list` |
-| `PmsProduct` | 10 | `/product/*` |
+| `PmsProduct` | 11 | `/product/*`，含 `/product/editorOptions` |
 | `PmsBrand` | 9 | `/brand/*` |
 | `PmsProductCategory` | 8 | `/productCategory/*` |
 | `PmsProductAttribute` | 6 | `/productAttribute/*` |
@@ -184,9 +204,8 @@ doc_type: contract
 
 ## 4. 当前已知契约差异（代码现状）
 
-1. `MemberCoupon` 后端当前没有 `/member/coupon/listByProduct/{productId}`，但 App SDK 仍保留该方法。
-2. Admin SDK 中部分路径仍与后端注解不一致（尤其 `{id}` 路径变量位置），应按 Controller 契约修正后再发布。
-3. `scripts/run-tests.ps1` 的独立 Java 脚本仍引用历史路径（如 `/product/list`、`/brand/list`、`/search/simple`），与当前契约不一致。
+1. Admin SDK 中部分路径仍与后端注解不一致（尤其 `{id}` 路径变量位置），应按 Controller 契约修正后再发布。
+2. `scripts/run-tests.ps1` 的独立 Java 脚本仍引用历史路径（如 `/product/list`、`/brand/list`、`/search/simple`），与当前契约不一致。
 
 ## 5. 维护规则
 

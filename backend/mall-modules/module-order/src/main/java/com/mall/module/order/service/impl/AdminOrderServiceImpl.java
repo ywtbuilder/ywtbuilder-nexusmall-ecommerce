@@ -3,6 +3,7 @@ package com.mall.module.order.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.mall.common.exception.ApiException;
 import com.mall.module.order.dto.OmsMoneyInfoParam;
 import com.mall.module.order.dto.OmsOrderDeliveryParam;
 import com.mall.module.order.dto.OmsOrderDetail;
@@ -15,24 +16,32 @@ import com.mall.module.order.mapper.OmsOrderItemMapper;
 import com.mall.module.order.mapper.OmsOrderMapper;
 import com.mall.module.order.mapper.OmsOrderOperateHistoryMapper;
 import com.mall.module.order.service.AdminOrderService;
+import com.mall.module.order.service.PortalOrderService;
+
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class AdminOrderServiceImpl implements AdminOrderService {
 
+    private final PortalOrderService lifecycle;
     private final OmsOrderMapper orderMapper;
     private final OmsOrderItemMapper orderItemMapper;
     private final OmsOrderOperateHistoryMapper operateHistoryMapper;
 
-    public AdminOrderServiceImpl(OmsOrderMapper orderMapper,
-                                 OmsOrderItemMapper orderItemMapper,
-                                 OmsOrderOperateHistoryMapper operateHistoryMapper) {
+    public AdminOrderServiceImpl(
+            OmsOrderMapper orderMapper,
+            OmsOrderItemMapper orderItemMapper,
+            OmsOrderOperateHistoryMapper operateHistoryMapper,
+            PortalOrderService lifecycle) {
+        this.lifecycle = lifecycle;
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.operateHistoryMapper = operateHistoryMapper;
@@ -85,7 +94,12 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             order.setDeliverySn(param.getDeliverySn());
             order.setDeliveryTime(LocalDateTime.now());
             order.setStatus(2); // 已发货
-            orderMapper.updateById(order);
+            if (orderMapper.update(
+                            order,
+                            new LambdaUpdateWrapper<OmsOrder>()
+                                    .eq(OmsOrder::getId, param.getOrderId())
+                                    .eq(OmsOrder::getStatus, 1))
+                    != 1) throw new ApiException("只有待发货订单可以发货");
             // 记录操作历史
             insertOperateHistory(param.getOrderId(), 2, "发货", "后台管理员");
             count++;
@@ -96,22 +110,22 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     @Override
     @Transactional
     public int close(List<Long> ids, String note) {
-        OmsOrder order = new OmsOrder();
-        order.setStatus(4); // 已关闭
-        int count = orderMapper.update(order,
-                new LambdaUpdateWrapper<OmsOrder>().in(OmsOrder::getId, ids));
+        int count = 0;
         for (Long id : ids) {
-            insertOperateHistory(id, 4, note, "后台管理员");
+            if (lifecycle.cancelOrder(id) == 0) throw new ApiException("订单已有支付或已变更，无法关闭");
+            count++;
         }
         return count;
     }
 
     @Override
     public int delete(List<Long> ids) {
-        OmsOrder order = new OmsOrder();
-        order.setDeleteStatus(1);
-        return orderMapper.update(order,
-                new LambdaUpdateWrapper<OmsOrder>().in(OmsOrder::getId, ids));
+        return orderMapper.update(
+                null,
+                new LambdaUpdateWrapper<OmsOrder>()
+                        .in(OmsOrder::getId, ids)
+                        .in(OmsOrder::getStatus, 3, 4)
+                        .set(OmsOrder::getDeleteStatus, 1));
     }
 
     @Override
@@ -135,10 +149,29 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     @Override
     @Transactional
     public int updateMoneyInfo(OmsMoneyInfoParam param) {
+        var previous = lifecycle.lockOrder(param.getOrderId());
+        if (previous == null
+                || previous.getStatus() != 0
+                || previous.getPaymentId() != null
+                || previous.getPayAmount() == null) throw new ApiException("仅未发起支付的待付款订单可以改价");
+        var zero = BigDecimal.ZERO;
+        var oldFreight = Objects.requireNonNullElse(previous.getFreightAmount(), zero);
+        var oldDiscount = Objects.requireNonNullElse(previous.getDiscountAmount(), zero);
+        var freight = Objects.requireNonNullElse(param.getFreightAmount(), oldFreight);
+        var discount = Objects.requireNonNullElse(param.getDiscountAmount(), oldDiscount);
+        var payable =
+                previous.getPayAmount()
+                        .subtract(oldFreight)
+                        .add(freight)
+                        .add(oldDiscount)
+                        .subtract(discount);
+        if (freight.signum() < 0 || discount.signum() < 0 || payable.signum() < 0)
+            throw new ApiException("费用或应付金额无效");
         OmsOrder order = new OmsOrder();
         order.setId(param.getOrderId());
-        order.setFreightAmount(param.getFreightAmount());
-        order.setDiscountAmount(param.getDiscountAmount());
+        order.setFreightAmount(freight);
+        order.setDiscountAmount(discount);
+        order.setPayAmount(payable);
         order.setModifyTime(LocalDateTime.now());
         int count = orderMapper.updateById(order);
         insertOperateHistory(param.getOrderId(), param.getStatus(), "修改费用信息", "后台管理员");

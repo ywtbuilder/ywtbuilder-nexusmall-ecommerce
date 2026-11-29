@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -86,6 +87,9 @@ public class PmsProduct {
     private String detailHtml;
     /** 移动端网页详情 */
     private String detailMobileHtml;
+
+    @TableField(exist = false)
+    private BigDecimal flashPrice;
 
     /** 非数据库字段：SKU列表（查询详情时填充） */
     @TableField(exist = false)

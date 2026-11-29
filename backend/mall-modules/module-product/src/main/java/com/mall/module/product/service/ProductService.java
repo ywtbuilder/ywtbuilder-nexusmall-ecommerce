@@ -6,11 +6,15 @@ import com.mall.module.product.dto.PmsProductResult;
 import com.mall.module.product.entity.PmsProduct;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商品管理服务
  */
 public interface ProductService {
+    record Option(long id, String name) {}
+
+    Map<String, List<Option>> editorOptions();
 
     /** 分页查询商品 */
     Page<PmsProduct> list(String keyword, Long brandId, Long productCategoryId,

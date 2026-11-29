@@ -27,7 +27,7 @@ doc_type: guide
 | `module-cart` | 购物车增删改查 | MySQL | `CartServiceImpl` |
 | `module-order` | 下单、订单状态流转、售后、后台订单操作 | MySQL + RabbitMQ（超时取消） | `PortalOrderServiceImpl`, `AdminOrderServiceImpl` |
 | `module-marketing` | 优惠券、秒杀、首页广告/推荐/新品 | MySQL | `CouponServiceImpl`, `HomeAdvertiseServiceImpl` |
-| `module-payment` | 支付日志与支付服务抽象（当前 mock） | MySQL | `MockPaymentServiceImpl` |
+| `module-payment` | 支付日志与支付宝手机网站支付 | MySQL | `AlipayGateway` |
 | `module-search` | ES 商品索引与检索 | Elasticsearch + RabbitMQ（同步消息） | `EsProductServiceImpl` |
 
 ## 3. BFF/Job 调用矩阵
@@ -45,8 +45,8 @@ doc_type: guide
 
 ## 4. 当前实现特征与注意事项
 
-1. `module-order` 的 `generateConfirmOrder` 当前是骨架实现，后续需要补完整的跨模块聚合逻辑。
-2. `module-payment` 当前默认 Mock 支付，创建后会自动标记支付成功，适合联调但不代表真实支付网关语义。
+1. `CheckoutService` 负责购物车计价、预留库存、用券、积分和订单明细。
+2. `OrderPayments` 处理下单后的支付与对账，`local` 配置使用模拟支付，支付宝模式校验签名、商户和实付金额。
 3. `module-member` 中浏览记录/收藏/关注采用 MongoDB Repository，会员基础信息采用 MySQL Mapper，属于混合存储模型。
 4. `module-search` 提供检索能力，App 侧已做 MySQL 回退，避免 ES 异常导致功能不可用。
 

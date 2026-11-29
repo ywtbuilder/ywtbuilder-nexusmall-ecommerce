@@ -9,12 +9,15 @@ import com.mall.module.product.entity.PmsProduct;
 import com.mall.module.product.entity.PmsSkuStock;
 import com.mall.module.product.mapper.PmsSkuStockMapper;
 import com.mall.module.product.service.ProductService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 购物车管理 — 对标 V1 OmsCartItemController 全部 8 端点
@@ -49,6 +52,10 @@ public class CartController {
     @PostMapping("/add")
     public CommonResult<Integer> add(@RequestBody OmsCartItem cartItem) {
         cartItem.setMemberId(getCurrentMemberId());
+        cartItem.setId(null);
+        cartItem.setDeleteStatus(0);
+        if (cartItem.getQuantity() == null || cartItem.getQuantity() < 1)
+            return CommonResult.failed("商品数量必须大于零");
 
         // 从数据库查询商品信息，确保价格/名称/图片准确，避免前端伪造或数据缺失
         if (cartItem.getProductId() == null) {
@@ -71,16 +78,13 @@ public class CartController {
         // 如果指定了 SKU，用 SKU 的价格和图片（更精准）
         if (cartItem.getProductSkuId() != null) {
             PmsSkuStock sku = skuStockMapper.selectById(cartItem.getProductSkuId());
-            if (sku != null) {
-                cartItem.setProductSkuCode(sku.getSkuCode());
-                cartItem.setProductAttr(sku.getSpData());
-                if (sku.getPrice() != null) {
-                    cartItem.setPrice(sku.getPrice());
-                }
-                if (sku.getPic() != null && !sku.getPic().isEmpty()) {
-                    cartItem.setProductPic(sku.getPic());
-                }
-            }
+            if (sku == null || !product.getId().equals(sku.getProductId()))
+                return CommonResult.failed("商品规格不匹配");
+            cartItem.setProductSkuCode(sku.getSkuCode());
+            cartItem.setProductAttr(sku.getSpData());
+            if (sku.getPrice() != null) cartItem.setPrice(sku.getPrice());
+            if (sku.getPic() != null && !sku.getPic().isEmpty())
+                cartItem.setProductPic(sku.getPic());
         }
 
         int count = cartService.add(cartItem);
@@ -105,6 +109,7 @@ public class CartController {
     @GetMapping("/update/quantity")
     public CommonResult<Integer> updateQuantity(@RequestParam Long id,
                                                  @RequestParam Integer quantity) {
+        if (quantity == null || quantity < 1) return CommonResult.failed("商品数量必须大于零");
         int count = cartService.updateQuantity(id, getCurrentMemberId(), quantity);
         return CommonResult.success(count);
     }
@@ -120,8 +125,18 @@ public class CartController {
     @Operation(summary = "修改购物车中商品规格")
     @PostMapping("/update/attr")
     public CommonResult<Integer> updateAttr(@RequestBody OmsCartItem cartItem) {
-        // 覆写 memberId 为当前登录用户，防止越权修改他人购物车
         cartItem.setMemberId(getCurrentMemberId());
+        if (cartItem.getProductSkuId() == null) return CommonResult.failed("请选择有效规格");
+        var sku = skuStockMapper.selectById(cartItem.getProductSkuId());
+        if (sku == null || !Objects.equals(sku.getProductId(), cartItem.getProductId()))
+            return CommonResult.failed("商品规格不匹配");
+        var product = productService.getById(sku.getProductId());
+        if (product == null || !Integer.valueOf(1).equals(product.getPublishStatus()))
+            return CommonResult.failed("商品已下架");
+        cartItem.setPrice(sku.getPrice() == null ? product.getPrice() : sku.getPrice());
+        cartItem.setProductAttr(sku.getSpData());
+        cartItem.setProductSkuCode(sku.getSkuCode());
+        cartItem.setProductPic(sku.getPic() == null ? product.getPic() : sku.getPic());
         int count = cartService.updateAttr(cartItem);
         return CommonResult.success(count);
     }

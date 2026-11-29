@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.mall.module.product.entity.PmsBrand;
 import com.mall.module.product.mapper.PmsBrandMapper;
 import com.mall.module.product.service.BrandService;
+
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -50,6 +51,18 @@ public class BrandServiceImpl implements BrandService {
             wrapper.like(PmsBrand::getName, keyword);
         }
         return brandMapper.selectPage(page, wrapper);
+    }
+
+    @Override
+    public Page<PmsBrand> visible(boolean recommended, int pageNum, int pageSize) {
+        var query = new LambdaQueryWrapper<PmsBrand>().eq(PmsBrand::getShowStatus, 1);
+        if (recommended)
+            query.inSql(
+                    PmsBrand::getId,
+                    "SELECT brand_id FROM sms_home_brand WHERE recommend_status=1");
+        query.orderByDesc(PmsBrand::getSort).orderByAsc(PmsBrand::getId);
+        return brandMapper.selectPage(
+                new Page<>(Math.max(1, pageNum), Math.max(1, Math.min(pageSize, 100))), query);
     }
 
     @Override

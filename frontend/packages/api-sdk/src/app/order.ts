@@ -11,6 +11,7 @@ export interface ConfirmOrder {
 }
 
 export interface CartPromotionItem {
+  checkoutSubtotal?: number
   id: number
   productId?: number
   productName?: string
@@ -35,13 +36,15 @@ export interface MemberAddress {
 }
 
 export interface CouponHistoryDetail {
-  id: number
+  historyId: number
   couponId?: number
   couponName?: string
   couponAmount?: number
 }
 
 export interface IntegrationConsumeSetting {
+  deductionPerAmount?: number
+  maxPercentPerOrder?: number
   useUnit?: number
   couponStatus?: number
 }
@@ -50,10 +53,15 @@ export interface CalcAmount {
   totalAmount?: number
   freightAmount?: number
   promotionAmount?: number
+  couponAmount?: number
+  integrationAmount?: number
   payAmount?: number
 }
 
 export interface OrderParam {
+  requestKey?: string
+  expectedPayAmount?: number
+  couponHistoryId?: number
   memberReceiveAddressId?: number
   receiverName?: string
   receiverPhone?: string
@@ -66,6 +74,10 @@ export interface OrderParam {
 }
 
 export interface OrderDetail {
+  promotionAmount?: number
+  couponAmount?: number
+  integrationAmount?: number
+  discountAmount?: number
   id: number
   orderSn?: string
   memberId?: number
@@ -82,6 +94,7 @@ export interface OrderDetail {
   receiverDetailAddress?: string
   note?: string
   createTime?: string
+  paymentId?: string
   paymentTime?: string
   deliveryTime?: string
   receiveTime?: string
@@ -100,9 +113,9 @@ export interface OrderItem {
 
 export const portalOrderApi = {
   /** 确认下单页数据（支持可选 cartIds 过滤） */
-  generateConfirmOrder: (cartIds?: number[]) =>
+  generateConfirmOrder: (cartIds?: number[], couponHistoryId?: number, useIntegration = 0) =>
     appRequest.get<ApiResult<ConfirmOrder>>('/order/confirm', {
-      params: cartIds?.length ? { cartIds: cartIds.join(',') } : undefined,
+      params: { cartIds: cartIds?.length ? cartIds.join(',') : undefined, couponHistoryId, useIntegration },
     }),
 
   generateOrder: (data: OrderParam) =>

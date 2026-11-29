@@ -65,7 +65,8 @@ function Invoke-SqlFile {
     $fileName = Split-Path -Leaf $FilePath
     Write-Host "  正在执行 $Label ($fileName)..." -NoNewline -ForegroundColor Cyan
     $content = Get-Content $FilePath -Raw -Encoding UTF8
-    $content | docker exec -i $MYSQL_CONTAINER mysql -u$MYSQL_USER -p$MYSQL_PASS $MYSQL_DB 2>$null
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $content | docker exec -i $MYSQL_CONTAINER mysql --default-character-set=utf8mb4 -u$MYSQL_USER -p$MYSQL_PASS $MYSQL_DB | Out-Host
     if ($LASTEXITCODE -eq 0) { Write-Host " 成功" -ForegroundColor Green }
     else { Write-Host " 失败" -ForegroundColor Red; return $false }
     return $true
@@ -87,7 +88,7 @@ if ($Reset) {
 if (-not $SeedOnly) {
     Write-Host "`n── 迁移脚本 ──" -ForegroundColor Yellow
     if (Test-Path $MIGRATION_DIR) {
-        $migrationFiles = Get-ChildItem -Path $MIGRATION_DIR -Filter "*.sql" | Sort-Object Name
+        $migrationFiles = Get-ChildItem -Path $MIGRATION_DIR -Filter "*.sql" | Sort-Object { if ($_.Name -match '^V(\d+)__') { [int]$Matches[1] } else { 0 } }, Name
         if ($migrationFiles.Count -eq 0) {
             Write-Host "  未找到迁移文件。" -ForegroundColor DarkGray
         }
@@ -113,7 +114,7 @@ if (Test-Path $SEED_DIR) {
             if (Test-Path -LiteralPath $seedPath) {
                 $seedFiles += Get-Item -LiteralPath $seedPath
             } else {
-                Write-Host "  警告：最小种子文件缺失：$seedName" -ForegroundColor Yellow
+                throw "缺少最小种子文件 $seedName"
             }
         }
     } else {
@@ -126,7 +127,8 @@ if (Test-Path $SEED_DIR) {
     foreach ($f in $seedFiles) {
         $result = Invoke-SqlFile -FilePath $f.FullName -Label "seed"
         if (-not $result) {
-            Write-Host "  警告：种子脚本失败，继续执行..." -ForegroundColor Yellow
+            Write-Host "  种子脚本失败：$($f.Name)" -ForegroundColor Red
+            exit 1
         }
     }
 } else {

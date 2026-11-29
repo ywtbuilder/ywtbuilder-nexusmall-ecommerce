@@ -15,12 +15,15 @@ doc_type: guide
 ```text
 data/
 ├─ migration/
+│  ├─ 00_schema.sql
 │  ├─ V1__baseline.sql
 │  ├─ V2__v3_schema_additions.sql
 │  ├─ V3__default_order_setting.sql
 │  ├─ V5__product_blob_tables.sql
 │  ├─ V6__performance_search_and_asset_indexes.sql
-│  └─ V9__external_asset_map.sql
+│  ├─ V9__external_asset_map.sql
+│  ├─ V10__checkout_reservations.sql
+│  └─ V11__checkout_indexes.sql
 └─ seed/
    ├─ V100__seed_admin_and_base_data.sql
    ├─ V101__seed_sample_products.sql
@@ -38,7 +41,6 @@ data/
 推荐通过 `scripts/init-db.ps1` 执行：
 
 ```powershell
-cd d:/Desktop/work/mall/project_mall_v3
 ./scripts/init-db.ps1 -SeedProfile minimal
 ```
 
@@ -54,7 +56,7 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1 -See
 1. Docker 容器 `mallv3-mysql` 已运行。
 2. 数据库连接参数与脚本一致：`root/root`，库名 `mall`。
 
-执行顺序（按文件名排序）：
+执行顺序如下。
 
 1. 若传入 `-Reset`：先 `DROP/CREATE mall`。
 2. 若未传 `-SeedOnly`：依次执行 `migration/*.sql`。
@@ -64,7 +66,7 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1 -See
 失败策略：
 
 1. `migration` 任一文件失败会中断。
-2. `seed` 单文件失败会告警并继续下一个文件。
+2. 任一种子文件执行失败会中断并报告文件名。
 
 常用参数：
 
@@ -77,7 +79,10 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1 -See
 
 | 文件 | 作用 |
 |---|---|
-| `V1__baseline.sql` | 基线占位，仅做连接探活（`SELECT 1`）；完整基础 DDL 由 Docker `init-db.d` 导入 |
+| `00_schema.sql` | 76 张基础表，空库使用的第一个脚本 |
+| `V1__baseline.sql` | 历史基线和连接探活 |
+| `V10__checkout_reservations.sql` | 下单去重、秒杀预留和默认积分抵扣规则 |
+| `V11__checkout_indexes.sql` | 购物车、订单明细、商品优惠和待付款查询索引 |
 | `V2__v3_schema_additions.sql` | 增加 `oms_order.payment_id`、`ums_member.avatar_url`，新增 `oms_payment_log` |
 | `V3__default_order_setting.sql` | 若存在 `oms_order_setting`，注入默认超时配置（`INSERT IGNORE`） |
 | `V5__product_blob_tables.sql` | 新增 `pms_asset/pms_product_image/pms_product_spec/pms_product_content`，并扩容 `pms_product.album_pics/detail_mobile_html` 字段 |
@@ -94,6 +99,8 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1 -See
 | `V103__seed_products_batch.sql` | 多类目批量商品导入示例数据（扩展包） |
 
 GitHub 主仓库默认分发 `V100` + `V101`，保证“最小可运行演示”。`V102` + `V103` 属于可选扩展数据，不作为展示仓库默认内容。
+
+`V101` 随附样例商品记录和 SKU。10 张示例商品主图只保存了路径，仓库未随附这些照片。仅导入最小种子时，首页商品卡显示占位图。已有 MySQL 资产库的商品图仍可经 `/api/asset/image/` 加载。
 
 默认管理账号来自 `V100`：
 

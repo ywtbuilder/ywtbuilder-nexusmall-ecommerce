@@ -41,7 +41,7 @@ doc_type: runbook
 ### 2.2 MySQL 特殊配置
 
 - 字符集：`utf8mb4`，排序规则：`utf8mb4_unicode_ci`（通过 `command` 参数配置）
-- 初始化脚本：`data/migration/` 目录会被挂载到 `/docker-entrypoint-initdb.d:ro`，**首次启动**时自动执行
+- 初始化脚本：`data/migration/` 目录会被挂载到 `/docker-entrypoint-initdb.d:ro`，**首次启动**时从 `00_schema.sql` 开始建表。样例账号和商品由 `scripts/init-db.ps1 -SeedProfile minimal` 导入
 - 数据库：`mall`（通过 `MYSQL_DATABASE` 环境变量自动创建）
 
 ### 2.3 Elasticsearch 特殊配置

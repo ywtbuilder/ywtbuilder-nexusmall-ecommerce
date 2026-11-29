@@ -85,6 +85,9 @@
             <span class="od-info-label">运费</span>
             <span class="od-info-value">¥{{ (order.freightAmount ?? 0).toFixed(2) }}</span>
           </div>
+          <div v-for="entry in discounts" :key="entry[0]" class="od-info-row">
+            <span class="od-info-label">{{ entry[0] }}</span><span class="od-info-value">−¥{{ Number(entry[1]).toFixed(2) }}</span>
+          </div>
           <div class="od-info-row od-info-row--total">
             <span class="od-info-label">实付款</span>
             <span class="od-info-value od-total-price">¥{{ (order.payAmount ?? 0).toFixed(2) }}</span>
@@ -139,6 +142,8 @@
 </template>
 
 <script setup lang="ts">
+import { payOrder } from '@/utils/orderPayment'
+import { paymentApi } from '@mall/api-sdk/app'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
@@ -150,6 +155,10 @@ const route = useRoute()
 
 const loading = ref(true)
 const order = ref<OrderDetail | null>(null)
+const discounts = computed(() => [
+  ['活动优惠', order.value?.promotionAmount], ['优惠券', order.value?.couponAmount],
+  ['积分抵扣', order.value?.integrationAmount], ['订单折扣', order.value?.discountAmount],
+].filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0))
 
 function statusText(s?: number) {
   return ['待付款', '待发货', '已发货', '已完成', '已关闭'][s ?? 0] ?? '未知'
@@ -238,13 +247,18 @@ async function fetchDetail() {
     const id = Number(route.params.id)
     const { data } = await portalOrderApi.detail(id)
     order.value = data.data
+    if (data.data.status === 0 && data.data.paymentId) {
+      try {
+        await paymentApi.query(id)
+        order.value = (await portalOrderApi.detail(id)).data.data
+      } catch { showToast('支付结果暂未确认，可稍后刷新') }
+    }
   } finally { loading.value = false }
 }
 
 async function handlePay() {
   if (!order.value) return
-  await portalOrderApi.paySuccess(order.value.id, 1)
-  showToast('支付成功')
+  try { await payOrder(order.value.id) } catch (error) { showToast((error as Error).message); return }
   fetchDetail()
 }
 

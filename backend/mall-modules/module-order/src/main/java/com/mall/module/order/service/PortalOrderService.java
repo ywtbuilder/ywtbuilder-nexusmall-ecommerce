@@ -4,22 +4,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.mall.module.order.dto.OmsOrderDetail;
 import com.mall.module.order.entity.OmsOrder;
 
-import java.util.List;
-import java.util.Map;
-
 /**
  * 前台订单服务
  */
 public interface PortalOrderService {
 
-    /** 根据购物车信息生成确认单（保留接口，确认页数据由 BFF 层聚合） */
-    Map<String, Object> generateConfirmOrder(List<Long> cartIds);
-
-    /** 根据下单参数生成订单，使用服务端校验的 memberId（禁止信任前端传入） */
-    OmsOrder generateOrder(Map<String, Object> orderParam, Long memberId);
-
     /** 用户支付成功回调 */
     int paySuccess(Long orderId, Integer payType);
+
+    OmsOrder lockOrder(Long orderId);
 
     /** 自动取消超时订单 */
     int cancelTimeOutOrder();
